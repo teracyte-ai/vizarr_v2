@@ -39,10 +39,10 @@ function ChannelController({ channelIndex }: { channelIndex: number }) {
   return (
     <>
       <Grid container justifyContent="space-between" wrap="nowrap">
-        <Grid size={{ xs: 8 }}>
+        <Grid size="grow">
           <ControlLabel>{label}</ControlLabel>
         </Grid>
-        <Grid size={{ xs: 3 }}>
+        <Grid size="auto">
           <Box sx={{ display: "flex", justifyContent: "flex-end" }}>
             <RemoveChannelButton channelIndex={channelIndex} name={label} />
             <ChannelOptions channelIndex={channelIndex} />

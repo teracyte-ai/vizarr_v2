@@ -47,12 +47,12 @@ function AxisSlider({ axisIndex, max }: Props) {
     <>
       <Grid>
         <Grid container justifyContent="space-between">
-          <Grid size={{ xs: 10 }}>
+          <Grid size="grow">
             <ControlLabel>
               {axisLabel} ({value}/{max})
             </ControlLabel>
           </Grid>
-          <Grid size={{ xs: 1 }}>
+          <Grid size="auto">
             <Box sx={{ display: "flex", justifyContent: "flex-end" }}>
               <DimensionOptions axisIndex={axisIndex} max={max} />
             </Box>
