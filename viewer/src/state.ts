@@ -226,6 +226,17 @@ export type InteractionMode = "pan" | "select" | "measure";
 export const interactionModeAtom = atom<InteractionMode>("pan");
 
 /**
+ * The pointer as a plugin receives it. `coordinate` is the world position under it, in
+ * the same space as `onPluginClick`'s; `screen` is where it is on the canvas, in CSS
+ * pixels from the top-left, for anything a plugin draws in the page rather than on the
+ * image, such as a box that follows the pointer.
+ */
+export interface PluginPointer {
+  coordinate: [number, number];
+  screen: [number, number];
+}
+
+/**
  * Append a warning, ignoring one that is already displayed, so it is only shown once.
  * Uses the updater form so that concurrent writes in a single commit cannot each append
  * against a stale list.
