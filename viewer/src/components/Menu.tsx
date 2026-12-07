@@ -1,4 +1,14 @@
-import { Add, ChevronLeft, ChevronRight, Fullscreen, GitHub, HighlightAlt, PanTool, Remove } from "@mui/icons-material";
+import {
+  Add,
+  ChevronLeft,
+  ChevronRight,
+  Fullscreen,
+  GitHub,
+  HighlightAlt,
+  PanTool,
+  Remove,
+  Straighten,
+} from "@mui/icons-material";
 import { Box, Divider, IconButton, Tooltip, Typography } from "@mui/material";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import * as React from "react";
@@ -7,7 +17,14 @@ import { useReducer } from "react";
 import { version } from "../../../package.json";
 
 import { SourceDataContext, useViewState } from "../hooks";
-import { firstLayerFitAtom, interactionModeAtom, panelInsetAtom, sourceInfoAtom, sourceInfoAtomAtoms } from "../state";
+import {
+  firstLayerFitAtom,
+  interactionModeAtom,
+  panelInsetAtom,
+  showsSingleImageAtom,
+  sourceInfoAtom,
+  sourceInfoAtomAtoms,
+} from "../state";
 import { tokens } from "../theme";
 import { REPOSITORY_URL } from "../utils";
 import LayerController from "./LayerController";
@@ -16,7 +33,11 @@ import VizarrLogo from "./VizarrLogo";
 /** Zoom applied per press of the zoom in/out buttons. */
 const ZOOM_STEP = 0.5;
 
-function Menu({ open, enableSelectTool = false }: { open?: boolean; enableSelectTool?: boolean }) {
+function Menu({
+  open,
+  enableSelectTool = false,
+  enableMeasureTool = false,
+}: { open?: boolean; enableSelectTool?: boolean; enableMeasureTool?: boolean }) {
   const sourceInfo = useAtomValue(sourceInfoAtom);
   const sourceAtoms = useAtomValue(sourceInfoAtomAtoms);
   const [hidden, toggle] = useReducer((v) => !v, !(open ?? true));
@@ -40,6 +61,7 @@ function Menu({ open, enableSelectTool = false }: { open?: boolean; enableSelect
     };
   }, [setPanelInset]);
   const [interactionMode, setInteractionMode] = useAtom(interactionModeAtom);
+  const canMeasure = useAtomValue(showsSingleImageAtom);
   const [, setViewState] = useViewState();
   const fitViewState = useAtomValue(firstLayerFitAtom);
 
@@ -170,7 +192,7 @@ function Menu({ open, enableSelectTool = false }: { open?: boolean; enableSelect
           {hidden ? <ChevronRight /> : <ChevronLeft />}
         </IconButton>
         {/* Only shown when a host plugin consumes the mode, so there is no inert tool. */}
-        {enableSelectTool && (
+        {(enableSelectTool || enableMeasureTool) && (
           <Box sx={railGroupSx}>
             <Tooltip title="Pan" placement="right">
               <IconButton
@@ -186,19 +208,40 @@ function Menu({ open, enableSelectTool = false }: { open?: boolean; enableSelect
                 <PanTool />
               </IconButton>
             </Tooltip>
-            <Tooltip title="Select region of interest" placement="right">
-              <IconButton
-                sx={{
-                  ...railGroupButtonSx,
-                  backgroundColor: interactionMode === "select" ? tokens.rail.active : tokens.rail.background,
-                }}
-                onClick={() => setInteractionMode("select")}
-                aria-label="Select a region of interest"
-                aria-pressed={interactionMode === "select"}
-              >
-                <HighlightAlt />
-              </IconButton>
-            </Tooltip>
+            {enableSelectTool && (
+              <Tooltip title="Select region of interest" placement="right">
+                <IconButton
+                  sx={{
+                    ...railGroupButtonSx,
+                    ...(enableMeasureTool ? railDividerSx : {}),
+                    backgroundColor: interactionMode === "select" ? tokens.rail.active : tokens.rail.background,
+                  }}
+                  onClick={() => setInteractionMode("select")}
+                  aria-label="Select a region of interest"
+                  aria-pressed={interactionMode === "select"}
+                >
+                  <HighlightAlt />
+                </IconButton>
+              </Tooltip>
+            )}
+            {enableMeasureTool && (
+              <Tooltip title={canMeasure ? "Measure" : "Open a field of view to measure"} placement="right">
+                <Box component="span" sx={{ display: "flex" }}>
+                  <IconButton
+                    sx={{
+                      ...railGroupButtonSx,
+                      backgroundColor: interactionMode === "measure" ? tokens.rail.active : tokens.rail.background,
+                    }}
+                    onClick={() => setInteractionMode("measure")}
+                    disabled={!canMeasure}
+                    aria-label="Measure"
+                    aria-pressed={interactionMode === "measure"}
+                  >
+                    <Straighten />
+                  </IconButton>
+                </Box>
+              </Tooltip>
+            )}
           </Box>
         )}
         <Box sx={railGroupSx}>
