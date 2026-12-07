@@ -87,11 +87,12 @@ export function SectionHeading({ children, action }: { children: React.ReactNode
  * hardcoded 165px, which dated from when the panel was sized by its content and
  * truncated names early now that the panel is 250/300px wide.
  */
-export function ControlLabel({ children }: { children: React.ReactNode }) {
+export function ControlLabel({ children, title }: { children: React.ReactNode; title?: string }) {
   return (
     <Typography
       variant="caption"
       noWrap
+      title={title ?? (typeof children === "string" ? children : undefined)}
       sx={{ display: "block", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" }}
     >
       {children}
