@@ -17,7 +17,11 @@ export type {
   ViewportSize,
   InteractionMode,
   PluginPointer,
+  PixelSourceInfo,
+  PixelSourceChannel,
 } from "./state";
+
+export type { ZarrPixelSource } from "./ZarrPixelSource";
 
 export { useViewState, ViewStateContext } from "./hooks";
 

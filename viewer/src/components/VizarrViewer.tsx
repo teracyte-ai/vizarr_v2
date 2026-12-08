@@ -14,12 +14,14 @@ import type { Logger } from "../logger";
 import { log, setLogger } from "../logger";
 import {
   type InteractionMode,
+  type PixelSourceInfo,
   type PluginPointer,
   type ViewState,
   type ViewportSize,
   addSourceWarningAtom,
   beginLoadAtom,
   currentImageBoundsAtom,
+  currentPixelSourceAtom,
   currentTInfoAtom,
   currentZInfoAtom,
   decodeNavigationStep,
@@ -27,6 +29,7 @@ import {
   endLoadAtom,
   interactionModeAtom,
   isLoadingAtom,
+  panelInsetAtom,
   redirectObjAtom,
   setLabelColorsAtom,
   setTSliceAtom,
@@ -72,6 +75,16 @@ export interface ViewerInfo {
    * A host that mirrors this into its URL keeps Back, refresh and sharing working.
    */
   trail: string[];
+  /**
+   * What a plugin needs to read the pixels on screen, or null while a grid (a plate, or
+   * a well with several fields) or nothing is shown.
+   */
+  pixelSource: PixelSourceInfo | null;
+  /**
+   * How much of the canvas's left edge the controls panel covers, in CSS pixels. 0 when
+   * there is no panel. Anything drawn over the image's left side should start past it.
+   */
+  panelInset: number;
 }
 
 export interface VizarrViewerProps {
@@ -183,6 +196,8 @@ function ViewerBridge({
   const setInteractionMode = useSetAtom(interactionModeAtom);
   const sourceError = useAtomValue(sourceErrorAtom);
   const isLoading = useAtomValue(isLoadingAtom);
+  const pixelSource = useAtomValue(currentPixelSourceAtom);
+  const panelInset = useAtomValue(panelInsetAtom);
   const sourceInfo = useAtomValue(sourceInfoAtom);
   // Reported from what is loaded rather than from the props, so a host following along
   // -- the ROI plugin looks up its tables by this -- sees the well, not the plate it
@@ -223,6 +238,8 @@ function ViewerBridge({
       setInteractionMode,
       isLoading,
       trail: reportedTrail,
+      pixelSource,
+      panelInset,
     });
   }, [
     sourceUrls,
@@ -238,6 +255,8 @@ function ViewerBridge({
     setInteractionMode,
     isLoading,
     reportedTrail,
+    pixelSource,
+    panelInset,
     onViewerStateChange,
   ]);
 
