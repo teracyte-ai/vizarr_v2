@@ -9,6 +9,7 @@ import debounce from "just-debounce-it";
 import * as React from "react";
 
 import "@biongff/anndata-zarr/dist/anndata-zarr.css";
+import { PixelReadout, useHoverReadout } from "./measure";
 
 const log = createLogger("vizarr:app");
 
@@ -58,7 +59,7 @@ export default function App() {
       labels: searchParams.getAll("label"),
       viewState: parseViewStateFromUrl(),
       enableRoi: searchParams.get("roi") === "1",
-      enableMeasure: searchParams.get("measure") === "1",
+      enableMeasure: searchParams.get("measure") !== "0",
       tableURLs: searchParams.getAll("anndata"),
     };
   }, []);
@@ -187,6 +188,10 @@ export default function App() {
     zInfo: viewerInfo?.zInfo ?? null,
     tInfo: viewerInfo?.tInfo ?? null,
   });
+  // ---- Measure tools ----
+  // While the Measure tool is selected, the pointer reads the pixel under it.
+  const measuring = enableMeasure && viewerInfo?.interactionMode === "measure";
+  const { onHover: onMeasureHover, readout } = useHoverReadout(viewerInfo?.pixelSource ?? null, measuring);
   return (
     <div style={{ position: "fixed", inset: 0, backgroundColor: "black" }}>
       <ThemeProvider theme={theme}>
@@ -216,15 +221,23 @@ export default function App() {
             onViewerStateChange={setViewerInfo}
             onViewStateChange={handleViewStateChange}
             additionalLayers={enableRoi ? layers : undefined}
-            pluginCursor={selecting ? cursor : undefined}
+            pluginCursor={selecting ? cursor : measuring ? "crosshair" : undefined}
             // Only intercept pointer events while the select tool is active, so panning
             // stays unaffected; saved ROI layers keep rendering either way.
             onPluginClick={selecting ? onClick : undefined}
-            onPluginHover={selecting ? onHover : undefined}
+            onPluginHover={selecting ? onHover : measuring ? onMeasureHover : undefined}
             labelColours={labelColours}
             enableSelectTool={enableRoi}
             enableMeasureTool={enableMeasure}
           />
+          {readout && viewerInfo?.pixelSource && (
+            <PixelReadout
+              readout={readout}
+              pixelSource={viewerInfo.pixelSource}
+              panelInset={viewerInfo.panelInset}
+              viewport={viewerInfo.viewport}
+            />
+          )}
         </AnndataProvider>
       </ThemeProvider>
     </div>

@@ -1,0 +1,16 @@
+/**
+ * @module
+ * The measurement tool. Kept apart from the rest of the app so they can become a
+ * package of their own. App imports only from here, and nothing in this folder imports
+ * from the app, only from packages.
+ */
+export { default as PixelReadout } from "./PixelReadout";
+export type { PixelReadoutProps } from "./PixelReadout";
+
+export { useHoverReadout } from "./useHoverReadout";
+export type { HoverReadout, HoverReadoutState } from "./useHoverReadout";
+
+export { DEFAULT_PIXEL_SIZE, pixelLocator, pixelSizeOf } from "./pixels";
+export type { Pixel, PixelSize } from "./pixels";
+
+export type { ReadoutPlacement } from "./readout";
