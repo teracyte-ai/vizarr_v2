@@ -14,6 +14,18 @@ type AdjustArgs = {
 
 const AXIS_SCROLL_STEP_DELTA = 40;
 
+/**
+ * Whether a key went to something that takes text. There Z and T are letters being typed
+ * and the arrows move the cursor, so none of them may step through the stack.
+ */
+export function isTextEntry(target: EventTarget | null): boolean {
+  const element = target as { tagName?: string; isContentEditable?: boolean } | null;
+
+  return Boolean(
+    element && (element.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(element.tagName ?? "")),
+  );
+}
+
 function AxisNavigationSnackbar({ open, axis }: { open: boolean; axis: string }) {
   return (
     <Snackbar
@@ -194,6 +206,9 @@ export function useAxisNavigation(deckRef: React.RefObject<DeckGLRef>) {
 
   React.useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (isTextEntry(event.target)) {
+        return;
+      }
       const lower = event.key.toLowerCase();
       if (lower === "z" || lower === "t") {
         event.preventDefault();
