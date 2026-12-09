@@ -1,22 +1,24 @@
-import type { PixelSourceChannel, PixelSourceInfo, PluginPointer } from "@biongff/vizarr";
+import type { PixelSourceInfo, PluginPointer } from "@biongff/vizarr";
 import type { Layer } from "deck.gl";
-
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+
 import {
   type DrawnLine,
   type Segment,
   clampToImage,
   formatLength,
   isOnImage,
+  lineColor,
   lineLabel,
   lineLength,
   lineSamples,
+  nextNumber,
   planeKey,
   planeOf,
 } from "./line";
 import { FADED_ALPHA, type LineMark, lineLayers } from "./line-layers";
 import { log } from "./logger";
-import { imagePointLocator, imageSize, pixelSizeOf } from "./pixels";
+import { type PixelSize, imagePointLocator, imageSize, pixelSizeOf } from "./pixels";
 import { readMeans, tileCacheFor } from "./tile-cache";
 
 /** A drag shorter than this, in screen pixels, is a click, and draws nothing. */
@@ -25,6 +27,16 @@ const MIN_DRAG_PX = 4;
 export interface LineTool {
   /** The lines and their labels, for the viewer's `additionalLayers`. */
   layers: Layer[];
+  /** Every line in the field of view, oldest first. */
+  lines: DrawnLine[];
+  /** The line whose row is open in the card, drawn wider on the image. Null for none. */
+  selectedId: number | null;
+  /** The pixel size of the lengths are in, or null while no single image is on screen. */
+  pixelSize: PixelSize | null;
+  select: (id: number | null) => void;
+  rename: (id: number, name: string) => void;
+  remove: (id: number) => void;
+  clear: () => void;
   /** Hand these to the viewer's drag props while measuring. */
   onDragStart: (pointer: PluginPointer) => void;
   onDrag: (pointer: PluginPointer) => void;
@@ -51,6 +63,7 @@ function fieldOf(sourceUrl: string | null): string | null {
  */
 export function useLineTool(pixelSource: PixelSourceInfo | null, enabled: boolean, sourceUrl: string | null): LineTool {
   const [lines, setLines] = useState<DrawnLine[]>([]);
+  const [selectedId, setSelectedId] = useState<number | null>(null);
   const [draft, setDraftState] = useState<Draft | null>(null);
   // The drag handlers read the draft from here, as deck.gl can call them again before
   // React has rendered the last change.
@@ -68,6 +81,7 @@ export function useLineTool(pixelSource: PixelSourceInfo | null, enabled: boolea
   if (field !== linesField) {
     setLinesField(field);
     setLines([]);
+    setSelectedId(null);
   }
 
   const level = pixelSource?.levels[0];
@@ -112,8 +126,9 @@ export function useLineTool(pixelSource: PixelSourceInfo | null, enabled: boolea
       }
       const segment: Segment = [current.segment[0], clampToImage(toImage(pointer.coordinate), size)];
       const selections = pixelSource.channels.map((channel) => channel.selection);
-      const line: DrawnLine = {
+      const line: Omit<DrawnLine, "number"> = {
         id: nextId.current,
+        name: "",
         segment,
         plane: planeOf(selections[0] ?? [], pixelSource.axisLabels),
         channels: pixelSource.channels.map((channel) => channel.name),
@@ -121,7 +136,9 @@ export function useLineTool(pixelSource: PixelSourceInfo | null, enabled: boolea
         failed: false,
       };
       nextId.current += 1;
-      setLines((previous) => [...previous, line]);
+      setLines((previous) => [...previous, { ...line, number: nextNumber(previous) }]);
+      // The newest line opens in the card, where its values appear once read.
+      setSelectedId(line.id);
 
       // The line may be gone by the time its values arrive, which leaves nothing to update.
       const update = (change: Partial<DrawnLine>): void =>
@@ -136,6 +153,20 @@ export function useLineTool(pixelSource: PixelSourceInfo | null, enabled: boolea
     },
     [pixelSource, toImage, size, setDraft],
   );
+
+  const rename = useCallback((id: number, name: string) => {
+    setLines((previous) => previous.map((line) => (line.id === id ? { ...line, name: name.trim() } : line)));
+  }, []);
+
+  const remove = useCallback((id: number) => {
+    setLines((previous) => previous.filter((line) => line.id !== id));
+    setSelectedId((current) => (current === id ? null : current));
+  }, []);
+
+  const clear = useCallback(() => {
+    setLines([]);
+    setSelectedId(null);
+  }, []);
 
   // Escape drops the line being drawn.
   const drawing = draft !== null;
@@ -173,20 +204,36 @@ export function useLineTool(pixelSource: PixelSourceInfo | null, enabled: boolea
 
       return {
         segment: line.segment,
+        color: lineColor(line.number),
         alpha: onThisPlane ? 255 : FADED_ALPHA,
+        selected: line.id === selectedId,
         label: lineLabel(line, onThisPlane, pixelSize),
       };
     });
     if (draft) {
       marks.push({
         segment: draft.segment,
+        color: lineColor(nextNumber(lines)),
         alpha: 255,
+        selected: false,
         label: formatLength(lineLength(draft.segment, pixelSize), pixelSize.unit),
       });
     }
 
     return marks.length === 0 ? [] : lineLayers(marks, modelMatrix);
-  }, [lines, draft, currentPlane, modelMatrix, pixelSize]);
+  }, [lines, draft, selectedId, currentPlane, modelMatrix, pixelSize]);
 
-  return { layers, onDragStart, onDrag, onDragEnd };
+  return {
+    layers,
+    lines,
+    selectedId,
+    pixelSize,
+    select: setSelectedId,
+    rename,
+    remove,
+    clear,
+    onDragStart,
+    onDrag,
+    onDragEnd,
+  };
 }

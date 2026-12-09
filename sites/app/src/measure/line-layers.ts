@@ -1,13 +1,15 @@
 import { COORDINATE_SYSTEM, type Layer, LineLayer, TextLayer } from "deck.gl";
 import type { Matrix4 } from "math.gl";
 
-import type { Segment } from "./line";
+import type { Color, Segment } from "./line";
 
 /** One line as it is drawn. */
 export interface LineMark {
   segment: Segment;
+  color: Color;
   /** How opaque, out of 255. Fully on the plane on screen, faded on others. */
   alpha: number;
+  selected: boolean;
   label: string;
 }
 
@@ -40,7 +42,7 @@ export function lineLayers(marks: LineMark[], modelMatrix: Matrix4): Layer[] {
       getSourcePosition: (mark) => mark.segment[0],
       getTargetPosition: (mark) => mark.segment[1],
       getColor: (mark) => [0, 0, 0, mark.alpha],
-      getWidth: 4,
+      getWidth: (mark) => (mark.selected ? 5 : 4),
       widthUnits: "pixels",
     }),
     new LineLayer<LineMark>({
@@ -48,8 +50,8 @@ export function lineLayers(marks: LineMark[], modelMatrix: Matrix4): Layer[] {
       id: "measure-lines",
       getSourcePosition: (mark) => mark.segment[0],
       getTargetPosition: (mark) => mark.segment[1],
-      getColor: (mark) => [255, 214, 0, mark.alpha],
-      getWidth: 2,
+      getColor: (mark) => [...mark.color, mark.alpha],
+      getWidth: (mark) => (mark.selected ? 3 : 2),
       widthUnits: "pixels",
     }),
     new TextLayer<LineMark>({
@@ -58,7 +60,7 @@ export function lineLayers(marks: LineMark[], modelMatrix: Matrix4): Layer[] {
       getPosition: (mark) => mark.segment[1],
       getText: (mark) => mark.label,
       getSize: 12,
-      getColor: (mark) => [255, 255, 255, mark.alpha],
+      getColor: (mark) => [...mark.color, mark.alpha],
       getTextAnchor: (mark) => (outward(mark.segment)[0] > 0 ? "start" : "end"),
       getAlignmentBaseline: (mark) => (outward(mark.segment)[1] > 0 ? "top" : "bottom"),
       getPixelOffset: (mark) => {

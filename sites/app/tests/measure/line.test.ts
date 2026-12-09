@@ -5,10 +5,15 @@ import {
   formatLength,
   formatMean,
   isOnImage,
+  lineColor,
   lineLabel,
   lineLength,
+  lineMeans,
   lineSamples,
+  lineTitle,
+  nextNumber,
   planeKey,
+  planeName,
   planeOf,
 } from "../../src/measure/line";
 import type { PixelSize } from "../../src/measure/pixels";
@@ -125,7 +130,9 @@ test("Means keep four significant figures, or one decimal from 100 up", () => {
 });
 
 const line: DrawnLine = {
-  id: 1,
+  id: 7,
+  number: 2,
+  name: "",
   segment: [
     [10, 10],
     [50, 10],
@@ -139,14 +146,43 @@ const line: DrawnLine = {
   failed: false,
 };
 
-test("On its own plane a label gives the length and each channel's mean", () => {
-  expect(lineLabel(line, true, HALF_MICRON)).toBe("20.00 µm (40.0 px)\nCells 3,000\nNoise 249.3");
-  expect(lineLabel({ ...line, means: null }, true, HALF_MICRON)).toBe("20.00 µm (40.0 px)\nCells ...\nNoise ...");
-  expect(lineLabel({ ...line, means: null, failed: true }, true, HALF_MICRON)).toBe(
-    "20.00 µm (40.0 px)\nCells not read\nNoise not read",
-  );
+test("Lines are numbered on from the highest in use, starting at 1", () => {
+  expect(nextNumber([])).toBe(1);
+  expect(nextNumber([{ number: 1 }, { number: 4 }, { number: 2 }])).toBe(5);
 });
 
-test("On another plane a label names the line's plane instead of its values", () => {
-  expect(lineLabel(line, false, HALF_MICRON)).toBe("t 0, z 2");
+test("Each number has its own color, until the colors run out and repeat", () => {
+  const colors = [1, 2, 3, 4, 5, 6, 7, 8].map((number) => lineColor(number).join(","));
+  expect(new Set(colors).size).toBe(8);
+  expect(lineColor(9)).toEqual(lineColor(1));
+});
+
+test("A line is called by its number, and its name when it has one", () => {
+  expect(lineTitle(line)).toBe("#2");
+  expect(lineTitle({ ...line, name: "GFP+ cell" })).toBe("#2 GFP+ cell");
+  expect(planeName(line.plane)).toBe("t 0, z 2");
+});
+
+test("On its own plane a label gives the line's title and length", () => {
+  expect(lineLabel(line, true, HALF_MICRON)).toBe("#2 - 20.00 µm");
+  expect(lineLabel({ ...line, name: "Well" }, true, HALF_MICRON)).toBe("#2 Well - 20.00 µm");
+});
+
+test("On another plane a label names the line's plane instead of its length", () => {
+  expect(lineLabel(line, false, HALF_MICRON)).toBe("#2 - t 0, z 2");
+});
+
+test("Each channel's mean is listed by name, or marked while read or when it failed", () => {
+  expect(lineMeans(line)).toEqual([
+    ["Cells", "3,000"],
+    ["Noise", "249.3"],
+  ]);
+  expect(lineMeans({ ...line, means: null })).toEqual([
+    ["Cells", "..."],
+    ["Noise", "..."],
+  ]);
+  expect(lineMeans({ ...line, means: null, failed: true })).toEqual([
+    ["Cells", "not read"],
+    ["Noise", "not read"],
+  ]);
 });

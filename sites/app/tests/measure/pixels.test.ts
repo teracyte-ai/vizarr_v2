@@ -1,6 +1,13 @@
 import { Matrix4 } from "math.gl";
 import { expect, test } from "vitest";
-import { DEFAULT_PIXEL_SIZE, imagePointLocator, imageSize, pixelLocator, pixelSizeOf } from "../../src/measure/pixels";
+import {
+  DEFAULT_PIXEL_SIZE,
+  formatPixelSize,
+  imagePointLocator,
+  imageSize,
+  pixelLocator,
+  pixelSizeOf,
+} from "../../src/measure/pixels";
 
 // t, c, z, y, x: 800 pixels wide and 600 tall.
 const levels = [{ shape: [1, 2, 3, 600, 800] }];
@@ -49,4 +56,10 @@ test("Without a pixel size, or without a length unit, the default is used", () =
 
   const notMetric = { meta: { physicalSizes: { x: { size: 1, unit: "foot" }, y: { size: 1, unit: "foot" } } } };
   expect(pixelSizeOf(notMetric)).toEqual(DEFAULT_PIXEL_SIZE);
+});
+
+test("The card shows the pixel size, and says when it is the default", () => {
+  expect(formatPixelSize(DEFAULT_PIXEL_SIZE)).toBe("2.74 µm/px (default)");
+  expect(formatPixelSize({ x: 0.5, y: 0.5, unit: "µm", fromFile: true })).toBe("0.5 µm/px");
+  expect(formatPixelSize({ x: 0.65, y: 0.7, unit: "µm", fromFile: true })).toBe("0.65 × 0.7 µm/px");
 });
