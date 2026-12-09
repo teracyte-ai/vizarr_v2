@@ -10,7 +10,11 @@ export type { PixelReadoutProps } from "./PixelReadout";
 export { useHoverReadout } from "./useHoverReadout";
 export type { HoverReadout, HoverReadoutState } from "./useHoverReadout";
 
+export { useLineTool } from "./useLineTool";
+export type { LineTool } from "./useLineTool";
+export type { DrawnLine, Plane, Segment } from "./line";
+
 export { DEFAULT_PIXEL_SIZE, pixelLocator, pixelSizeOf } from "./pixels";
-export type { Pixel, PixelSize } from "./pixels";
+export type { Pixel, PixelSize, Point } from "./pixels";
 
 export type { ReadoutPlacement } from "./readout";

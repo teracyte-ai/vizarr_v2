@@ -3,6 +3,12 @@ import type { Matrix4 } from "math.gl";
 /** A position in the full resolution image, in whole pixels (column, then row). */
 export type Pixel = [x: number, y: number];
 
+/**
+ * A position in the full resolution image, in pixels, but not rounded.
+ * (0, 0) is the image's top-left corner and (width, height) its bottom-right.
+ */
+export type Point = [x: number, y: number];
+
 /** The physical size of one full resolution pixel. */
 export interface PixelSize {
   x: number;
@@ -62,15 +68,29 @@ export function imageSize(image: Pick<ImageGeometry, "levels" | "axisLabels">): 
 }
 
 /**
+ * Turns a world coordinate, as the viewer reports the pointer, into a position in the
+ * full resolution image. Not rounded, and not limited to the image.
+ */
+export function imagePointLocator(image: Pick<ImageGeometry, "modelMatrix">): (coordinate: [number, number]) => Point {
+  const worldToPixel = image.modelMatrix.clone().invert();
+
+  return (coordinate) => {
+    const [x, y] = worldToPixel.transformAsPoint([coordinate[0], coordinate[1], 0]);
+
+    return [x, y];
+  };
+}
+
+/**
  * Turns a world coordinate, as the viewer reports the pointer, into the full resolution
  * pixel that contains it, or null outside the image.
  */
 export function pixelLocator(image: ImageGeometry): (coordinate: [number, number]) => Pixel | null {
-  const worldToPixel = image.modelMatrix.clone().invert();
+  const toImage = imagePointLocator(image);
   const [width, height] = imageSize(image);
 
   return (coordinate) => {
-    const [x, y] = worldToPixel.transformAsPoint([coordinate[0], coordinate[1], 0]);
+    const [x, y] = toImage(coordinate);
     if (!(x >= 0 && y >= 0 && x < width && y < height)) {
       return null;
     }

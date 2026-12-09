@@ -1,6 +1,6 @@
 import { Matrix4 } from "math.gl";
 import { expect, test } from "vitest";
-import { DEFAULT_PIXEL_SIZE, imageSize, pixelLocator, pixelSizeOf } from "../../src/measure/pixels";
+import { DEFAULT_PIXEL_SIZE, imagePointLocator, imageSize, pixelLocator, pixelSizeOf } from "../../src/measure/pixels";
 
 // t, c, z, y, x: 800 pixels wide and 600 tall.
 const levels = [{ shape: [1, 2, 3, 600, 800] }];
@@ -13,6 +13,12 @@ test("The image's size is read from its full resolution levels", () => {
 test("A world position lands in the pixel that contains it", () => {
   const locate = pixelLocator({ levels, axisLabels, modelMatrix: new Matrix4().scale([2.74, 2.74, 1]) });
   expect(locate([10.5 * 2.74, 20.5 * 2.74])).toEqual([10, 20]);
+});
+
+test("A world position becomes a position in the image that is not rounded", () => {
+  const [x, y] = imagePointLocator({ modelMatrix: new Matrix4().scale([2.74, 2.74, 1]) })([10.25 * 2.74, 20.75 * 2.74]);
+  expect(x).toBeCloseTo(10.25, 9);
+  expect(y).toBeCloseTo(20.75, 9);
 });
 
 test("An offset image is located from its own origin", () => {
