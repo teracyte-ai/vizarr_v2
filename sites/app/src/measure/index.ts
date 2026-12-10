@@ -17,7 +17,8 @@ export { useLineTool } from "./useLineTool";
 export type { LineTool } from "./useLineTool";
 export type { DrawnLine, Plane, Segment } from "./line";
 
-export { DEFAULT_PIXEL_SIZE, pixelLocator, pixelSizeOf } from "./pixels";
+export { usePixelSize } from "./usePixelSize";
+export { pixelLocator, pixelSizeOf } from "./pixels";
 export type { Pixel, PixelSize, Point } from "./pixels";
 
 export type { ReadoutPlacement } from "./readout";

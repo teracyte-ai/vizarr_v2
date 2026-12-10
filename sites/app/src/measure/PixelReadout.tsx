@@ -1,13 +1,14 @@
 import { type PixelSourceInfo, tokens } from "@biongff/vizarr";
 import { Box, Typography } from "@mui/material";
 
-import { pixelSizeOf } from "./pixels";
+import type { PixelSize } from "./pixels";
 import { type ReadoutPlacement, formatPosition, formatValue, readoutPosition } from "./readout";
 import type { HoverReadoutState } from "./useHoverReadout";
 
 export interface PixelReadoutProps {
   readout: HoverReadoutState;
   pixelSource: PixelSourceInfo;
+  pixelSize: PixelSize | null;
   /** The viewer's `panelInset`, so the box in the corner stays clear of the panel. */
   panelInset: number;
   /** The viewer's `viewport`, so a box beside the pointer stays on the canvas. */
@@ -22,11 +23,11 @@ export interface PixelReadoutProps {
 export default function PixelReadout({
   readout,
   pixelSource,
+  pixelSize,
   panelInset,
   viewport,
   placement = "corner",
 }: PixelReadoutProps) {
-  const pixelSize = pixelSizeOf(pixelSource.levels[0]);
   return (
     <Box
       sx={{

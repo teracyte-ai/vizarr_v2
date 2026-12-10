@@ -6,10 +6,9 @@ import Swatch from "./Swatch";
 import {
   type Color,
   type DrawnLine,
-  formatLength,
-  formatPhysical,
+  briefLength,
+  fullLength,
   lineColor,
-  lineLength,
   lineMeans,
   lineTitle,
   planeName,
@@ -20,7 +19,7 @@ export interface MeasureRowProps {
   line: DrawnLine;
   /** Open, showing the line's details and actions. */
   selected: boolean;
-  pixelSize: PixelSize;
+  pixelSize: PixelSize | null;
   channelColors: ReadonlyMap<string, Color>;
   onSelect: () => void;
   onGoTo: () => void;
@@ -46,7 +45,7 @@ export default function MeasureRow({
   onDelete,
 }: MeasureRowProps) {
   const [renaming, setRenaming] = useState(false);
-  const length = lineLength(line.segment, pixelSize);
+  const length = fullLength(line.segment, pixelSize);
   const plane = planeName(line.plane);
 
   return (
@@ -92,19 +91,19 @@ export default function MeasureRow({
         ) : (
           <Typography
             variant="caption"
-            sx={{ flex: 1, minWidth: 0, overflow: "hidden", textOverFlow: "ellipsis", whiteSpace: "nowrap" }}
+            sx={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
           >
             {lineTitle(line)}
           </Typography>
         )}
         <Typography variant="caption" sx={{ fontVariantNumeric: "tabular-nums" }}>
-          {formatPhysical(length.physical, pixelSize.unit)}
+          {briefLength(line.segment, pixelSize)}
         </Typography>
       </Box>
       {selected && (
         <Box sx={{ pl: 2.25, pr: 0.5, pb: 0.5 }}>
           <Typography variant="caption" component="div" sx={{ color: "text.secondary" }}>
-            {plane ? `${formatLength(length, pixelSize.unit)} - ${plane}` : formatLength(length, pixelSize.unit)}
+            {plane ? `${length} - ${plane}` : length}
           </Typography>
           <Box sx={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", columnGap: 1.5, mt: 0.25 }}>
             {lineMeans(line).map(([name, value]) => (

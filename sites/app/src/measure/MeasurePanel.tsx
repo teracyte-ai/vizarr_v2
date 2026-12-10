@@ -18,13 +18,24 @@ import { useState } from "react";
 import MeasureRow from "./MeasureRow";
 import type { Color, DrawnLine } from "./line";
 import { viewOfLine } from "./navigate";
-import { formatPixelSize } from "./pixels";
+import { type PixelSize, formatPixelSize } from "./pixels";
 import type { LineTool } from "./useLineTool";
 
 export interface MeasurePanelProps {
   tool: LineTool;
   /** The viewer's state, to go to a line: its view, Z and T, and the panel's width. */
   viewerInfo: ViewerInfo;
+}
+
+/** Where the pixel size in the card's header comes from. */
+function pixelSizeNote(size: PixelSize | null): string {
+  if (!size) {
+    return "The pixel size is not known, so lengths are in pixels";
+  }
+
+  return size.magnification
+    ? `Worked out from the ${size.magnification}x magnification`
+    : "The pixel size the file gives";
 }
 
 /**
@@ -35,9 +46,6 @@ export default function MeasurePanel({ tool, viewerInfo }: MeasurePanelProps) {
   const [minimized, setMinimized] = useState(false);
   const [confirmingClear, setConfirmingClear] = useState(false);
   const { lines, pixelSize, selectedId } = tool;
-  if (!pixelSize) {
-    return null;
-  }
 
   const channelColors = new Map<string, Color>(
     viewerInfo.pixelSource?.channels.map((channel) => [channel.name, channel.color]),
@@ -80,15 +88,9 @@ export default function MeasurePanel({ tool, viewerInfo }: MeasurePanelProps) {
         </Typography>
         <Box sx={{ flex: 1 }} />
         {!minimized && (
-          <Tooltip
-            title={
-              pixelSize.fromFile
-                ? "The pixel size the file gives"
-                : "The file gives no pixel size, so the default is used"
-            }
-          >
+          <Tooltip title={pixelSizeNote(pixelSize)}>
             <Typography variant="caption" sx={{ color: "text.secondary" }}>
-              {formatPixelSize(pixelSize)}
+              {pixelSize ? formatPixelSize(pixelSize) : "px only"}
             </Typography>
           </Tooltip>
         )}

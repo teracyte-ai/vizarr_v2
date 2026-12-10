@@ -22,5 +22,6 @@ test("Whole values are shown in full, others to four significant figures", () =>
 });
 
 test("A position gives the pixel and its center in physical units", () => {
-  expect(formatPosition([10, 20], { x: 2, y: 3, unit: "µm", fromFile: true })).toBe("x 10, y 20 (21.0, 61.5 µm)");
+  expect(formatPosition([10, 20], { x: 2, y: 3, unit: "µm" })).toBe("x 10, y 20 (21.0, 61.5 µm)");
+  expect(formatPosition([10, 20], null)).toBe("x 10, y 20");
 });
