@@ -16,6 +16,7 @@ export type {
   SingleChannelConfig,
   ViewportSize,
   InteractionMode,
+  PluginPointer,
 } from "./state";
 
 export { useViewState, ViewStateContext } from "./hooks";

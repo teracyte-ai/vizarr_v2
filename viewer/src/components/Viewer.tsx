@@ -11,7 +11,7 @@ import { fitImageToViewport, getLayerSize, resolveLoaderFromLayerProps } from ".
 
 import type { DeckGLRef, OrthographicViewState, PickingInfo } from "deck.gl";
 import { type GrayscaleBitmapLayerPickingInfo, LabelLayer } from "../layers/label-layer";
-import type { ViewState, VizarrLayer } from "../state";
+import type { PluginPointer, ViewState, VizarrLayer } from "../state";
 
 /**
  * Styling for deck.gl's tooltip, which is a plain DOM node outside the MUI tree and so
@@ -90,14 +90,46 @@ export function describeHover(info: GrayscaleBitmapLayerPickingInfo | PickingInf
   return value === null || value === undefined ? `Label ${label}` : `Label ${label}\nValue ${value}`;
 }
 
+/**
+ * The pointer as a plugin receives it, or null where deck.gl cannot place it in world
+ * space (there is no view under it).
+ */
+export function pluginPointer(info: Pick<PickingInfo, "coordinate" | "x" | "y">): PluginPointer | null {
+  if (!info.coordinate) {
+    return null;
+  }
+
+  return { coordinate: [info.coordinate[0], info.coordinate[1]], screen: [info.x, info.y] };
+}
+
+/**
+ * deck.gl's controller options. Dragging pans unless a plugin has asked for drags: one
+ * gesture cannot both move the image and draw on it. A plugin asks only while its tool
+ * is selected, so choosing Pan again brings panning back.
+ */
+export function viewerController(pluginTakesDrags: boolean): { keyboard: boolean; dragPan: boolean } {
+  return { keyboard: true, dragPan: !pluginTakesDrags };
+}
+
 interface ViewerProps {
   additionalLayers?: Layer[];
   pluginCursor?: string;
   onPluginClick?: (coordinate: [number, number]) => boolean;
-  onPluginHover?: (coordinate: [number, number] | null) => void;
+  onPluginHover?: (coordinate: [number, number] | null, screen: [number, number] | null) => void;
+  onPluginDragStart?: (pointer: PluginPointer) => void;
+  onPluginDrag?: (pointer: PluginPointer) => void;
+  onPluginDragEnd?: (pointer: PluginPointer) => void;
 }
 
-export default function Viewer({ additionalLayers = [], pluginCursor, onPluginClick, onPluginHover }: ViewerProps) {
+export default function Viewer({
+  additionalLayers = [],
+  pluginCursor,
+  onPluginClick,
+  onPluginHover,
+  onPluginDragStart,
+  onPluginDrag,
+  onPluginDragEnd,
+}: ViewerProps) {
   const deckRef = React.useRef<DeckGLRef>(null);
   const [viewport, setViewport] = useAtom(viewportAtom);
   const [viewState, setViewState] = useViewState();
@@ -246,11 +278,30 @@ export default function Viewer({ additionalLayers = [], pluginCursor, onPluginCl
   // ---- Hover handler (delegates to plugins) ----
   const handleHover = React.useCallback(
     (info: PickingInfo) => {
-      const coord = info.coordinate ? ([info.coordinate[0], info.coordinate[1]] as [number, number]) : null;
-      onPluginHover?.(coord);
+      const pointer = pluginPointer(info);
+      onPluginHover?.(pointer?.coordinate ?? null, pointer?.screen ?? null);
     },
     [onPluginHover],
   );
+
+  // ---- Drag handlers (delegate to plugins) ----
+  // deck.gl reports each drag event at the pointer's current position, and sends no
+  // hovers while a button is held, so these are all a drawing plugin hears until release.
+  const pluginTakesDrags = Boolean(onPluginDragStart || onPluginDrag || onPluginDragEnd);
+  const dragHandlers = React.useMemo(() => {
+    const forward = (handler?: (pointer: PluginPointer) => void) => (info: PickingInfo) => {
+      const pointer = pluginPointer(info);
+      if (pointer) {
+        handler?.(pointer);
+      }
+    };
+
+    return {
+      onDragStart: forward(onPluginDragStart),
+      onDrag: forward(onPluginDrag),
+      onDragEnd: forward(onPluginDragEnd),
+    };
+  }, [onPluginDragStart, onPluginDrag, onPluginDragEnd]);
 
   // ---- Cursor ----
   const getCursor = React.useCallback(() => {
@@ -263,7 +314,7 @@ export default function Viewer({ additionalLayers = [], pluginCursor, onPluginCl
         ref={deckRef}
         layers={[...deckLayers, ...additionalLayers]}
         viewState={viewState && { ortho: viewState }}
-        controller={{ keyboard: true }}
+        controller={viewerController(pluginTakesDrags)}
         onViewStateChange={(e: { viewState: OrthographicViewState }) =>
           // @ts-expect-error - deck doesn't know this should be ok
           setViewState(e.viewState)
@@ -273,6 +324,9 @@ export default function Viewer({ additionalLayers = [], pluginCursor, onPluginCl
         getTooltip={getTooltip}
         onClick={handleClick}
         onHover={handleHover}
+        onDragStart={dragHandlers.onDragStart}
+        onDrag={dragHandlers.onDrag}
+        onDragEnd={dragHandlers.onDragEnd}
         getCursor={getCursor}
         onDeviceInitialized={() => {
           const d = deckRef.current?.deck;

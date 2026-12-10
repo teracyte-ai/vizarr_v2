@@ -14,6 +14,7 @@ import type { Logger } from "../logger";
 import { log, setLogger } from "../logger";
 import {
   type InteractionMode,
+  type PluginPointer,
   type ViewState,
   type ViewportSize,
   addSourceWarningAtom,
@@ -95,7 +96,20 @@ export interface VizarrViewerProps {
   additionalLayers?: Layer[];
   pluginCursor?: string;
   onPluginClick?: (coordinate: [number, number]) => boolean;
-  onPluginHover?: (coordinate: [number, number] | null) => void;
+  /**
+   * The pointer moving over the image with no button held: its world position and its
+   * position on the canvas, in CSS pixels from the top-left. Nulls when deck.gl cannot
+   * place it.
+   */
+  onPluginHover?: (coordinate: [number, number] | null, screen: [number, number] | null) => void;
+  /**
+   * A drag over the image, from press to release. Passing any of the three turns off
+   * dragging to pan, so pass them only while the plugin's tool is selected. The wheel
+   * still zooms.
+   */
+  onPluginDragStart?: (pointer: PluginPointer) => void;
+  onPluginDrag?: (pointer: PluginPointer) => void;
+  onPluginDragEnd?: (pointer: PluginPointer) => void;
   children?: React.ReactNode;
   logger?: Logger;
   /**
@@ -135,6 +149,9 @@ function ViewerBridge({
   pluginCursor,
   onPluginClick,
   onPluginHover,
+  onPluginDragStart,
+  onPluginDrag,
+  onPluginDragEnd,
   enableSelectTool,
   enableMeasureTool,
   children,
@@ -147,7 +164,10 @@ function ViewerBridge({
   additionalLayers?: Layer[];
   pluginCursor?: string;
   onPluginClick?: (coordinate: [number, number]) => boolean;
-  onPluginHover?: (coordinate: [number, number] | null) => void;
+  onPluginHover?: (coordinate: [number, number] | null, screen: [number, number] | null) => void;
+  onPluginDragStart?: (pointer: PluginPointer) => void;
+  onPluginDrag?: (pointer: PluginPointer) => void;
+  onPluginDragEnd?: (pointer: PluginPointer) => void;
   enableSelectTool?: boolean;
   enableMeasureTool?: boolean;
   children?: React.ReactNode;
@@ -229,6 +249,9 @@ function ViewerBridge({
         pluginCursor={pluginCursor}
         onPluginClick={onPluginClick}
         onPluginHover={onPluginHover}
+        onPluginDragStart={onPluginDragStart}
+        onPluginDrag={onPluginDrag}
+        onPluginDragEnd={onPluginDragEnd}
       />
       {children}
     </>
@@ -259,6 +282,9 @@ function VizarrViewerComponent({
   pluginCursor,
   onPluginClick,
   onPluginHover,
+  onPluginDragStart,
+  onPluginDrag,
+  onPluginDragEnd,
   enableSelectTool,
   enableMeasureTool,
   children,
@@ -418,6 +444,9 @@ function VizarrViewerComponent({
             pluginCursor={pluginCursor}
             onPluginClick={onPluginClick}
             onPluginHover={onPluginHover}
+            onPluginDragStart={onPluginDragStart}
+            onPluginDrag={onPluginDrag}
+            onPluginDragEnd={onPluginDragEnd}
             enableSelectTool={enableSelectTool}
             enableMeasureTool={enableMeasureTool}
           >
