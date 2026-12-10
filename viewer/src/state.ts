@@ -19,6 +19,7 @@ import { applyLabelColors, initLayerStateFromSource } from "./io";
 import { GridLayer, type GridLayerProps, type GridLoader } from "./layers/grid-layer";
 import { LabelLayer, type LabelLayerProps, type OmeColor } from "./layers/label-layer";
 import {
+  type BaseLayerProps,
   ImageLayer,
   type ImageLayerProps,
   MultiscaleImageLayer,
@@ -385,6 +386,76 @@ export function showsSingleImage(sources: ReadonlyArray<Pick<SourceData, "loader
 }
 
 export const showsSingleImageAtom = atom((get) => showsSingleImage(get(sourceInfoAtom)));
+
+/** One channel on screen, in the order the channels panel lists them. */
+export interface PixelSourceChannel {
+  /**
+   * An index for every axis of the array: this channel's, at the current Z and T. Pass it
+   * as the `selection` of a level's `getTile` or `getRaster`.
+   */
+  selection: number[];
+  /** The channel's name from the file, as the panel shows it. */
+  name: string;
+  /** Display color, RGB from 0 to 255. */
+  color: [number, number, number];
+  visible: boolean;
+}
+
+/** What a plugin needs to read the pixels of the image on the screen. */
+export interface PixelSourceInfo {
+  /**
+   * The image's resolution levels, full resolution first. Each reads tiles with `getTile`.
+   * The first one's `meta.physicalSizes` holds the file's pixel size, when it has one.
+   */
+  levels: ZarrPixelSource[];
+  /** Maps a full resolution pixel position to world coordinates. Its inverse maps back. */
+  modelMatrix: Matrix4;
+  /** The array's axis names in order, such as ["t", "c", "z", "y", "x"]. */
+  axisLabels: string[];
+  channels: PixelSourceChannel[];
+}
+
+/**
+ * The pixel-reading view of one source and its layer state, or null for a grid, whose
+ * cells are separate images with no single set of pixels to read.
+ */
+export function describePixelSource(
+  source: Pick<SourceData, "loader" | "loaders" | "model_matrix" | "axis_labels" | "channel_axis" | "names">,
+  layerProps: Pick<BaseLayerProps, "selections" | "colors" | "channelsVisible">,
+): PixelSourceInfo | null {
+  if (source.loaders) {
+    return null;
+  }
+
+  const channelAxis = source.channel_axis;
+
+  return {
+    levels: source.loader,
+    modelMatrix: source.model_matrix,
+    axisLabels: source.axis_labels,
+    channels: layerProps.selections.map((selection, index) => {
+      // Named by the channel the selection points at.
+      const channelIndex = channelAxis === null ? 0 : selection[channelAxis];
+
+      return {
+        selection,
+        name: source.names[channelIndex] ?? `channel_${channelIndex}`,
+        color: layerProps.colors[index],
+        visible: layerProps.channelsVisible[index],
+      };
+    }),
+  };
+}
+
+/** The first source's pixels, or null while a grid or nothing is on screen. */
+export const currentPixelSourceAtom = atom((get) => {
+  const sources = get(sourceInfoAtom);
+  if (!showsSingleImage(sources)) {
+    return null;
+  }
+
+  return describePixelSource(sources[0], get(layerFamilyAtom(sources[0])).layerProps);
+});
 
 export const addImageAtom = atom(null, async (get, set, config: ImageLayerConfig) => {
   const { createSourceData } = await import("./io");
