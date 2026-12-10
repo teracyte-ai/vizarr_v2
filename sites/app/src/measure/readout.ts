@@ -42,8 +42,11 @@ export function formatValue(value: number): string {
   return Number.isInteger(value) ? value.toLocaleString("en-US") : value.toPrecision(4);
 }
 
-/** The pixel's column and row, and the position of its center in physical units. */
-export function formatPosition([x, y]: Pixel, size: PixelSize): string {
+/** The pixel's column and row, and the position of its center in physical units (when known). */
+export function formatPosition([x, y]: Pixel, size: PixelSize | null): string {
+  if (!size) {
+    return `x ${x}, y ${y}`;
+  }
   const centerX = ((x + 0.5) * size.x).toFixed(1);
   const centerY = ((y + 0.5) * size.y).toFixed(1);
 

@@ -6,11 +6,10 @@ import {
   type DrawnLine,
   type Segment,
   clampToImage,
-  formatLength,
+  fullLength,
   isOnImage,
   lineColor,
   lineLabel,
-  lineLength,
   lineSamples,
   nextNumber,
   planeKey,
@@ -18,7 +17,7 @@ import {
 } from "./line";
 import { FADED_ALPHA, type LineMark, lineLayers } from "./line-layers";
 import { log } from "./logger";
-import { type PixelSize, imagePointLocator, imageSize, pixelSizeOf } from "./pixels";
+import { type PixelSize, imagePointLocator, imageSize } from "./pixels";
 import { readMeans, tileCacheFor } from "./tile-cache";
 
 /** A drag shorter than this, in screen pixels, is a click, and draws nothing. */
@@ -31,7 +30,7 @@ export interface LineTool {
   lines: DrawnLine[];
   /** The line whose row is open in the card, drawn wider on the image. Null for none. */
   selectedId: number | null;
-  /** The pixel size of the lengths are in, or null while no single image is on screen. */
+  /** The pixel size the lengths use, or null while not known and they are in pixels. */
   pixelSize: PixelSize | null;
   select: (id: number | null) => void;
   rename: (id: number, name: string) => void;
@@ -61,7 +60,12 @@ function fieldOf(sourceUrl: string | null): string | null {
  * faded on other other planes. Drawing is possible only while `enabled`, but the lines stay on
  * screen either way.
  */
-export function useLineTool(pixelSource: PixelSourceInfo | null, enabled: boolean, sourceUrl: string | null): LineTool {
+export function useLineTool(
+  pixelSource: PixelSourceInfo | null,
+  enabled: boolean,
+  sourceUrl: string | null,
+  pixelSize: PixelSize | null,
+): LineTool {
   const [lines, setLines] = useState<DrawnLine[]>([]);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [draft, setDraftState] = useState<Draft | null>(null);
@@ -84,8 +88,6 @@ export function useLineTool(pixelSource: PixelSourceInfo | null, enabled: boolea
     setSelectedId(null);
   }
 
-  const level = pixelSource?.levels[0];
-  const pixelSize = useMemo(() => (level ? pixelSizeOf(level) : null), [level]);
   const toImage = useMemo(() => (pixelSource ? imagePointLocator(pixelSource) : null), [pixelSource]);
   const size = useMemo(() => (pixelSource ? imageSize(pixelSource) : null), [pixelSource]);
 
@@ -196,7 +198,7 @@ export function useLineTool(pixelSource: PixelSourceInfo | null, enabled: boolea
     : null;
   const modelMatrix = pixelSource?.modelMatrix;
   const layers = useMemo(() => {
-    if (!modelMatrix || !pixelSize) {
+    if (!modelMatrix) {
       return [];
     }
     const marks: LineMark[] = lines.map((line) => {
@@ -216,7 +218,7 @@ export function useLineTool(pixelSource: PixelSourceInfo | null, enabled: boolea
         color: lineColor(nextNumber(lines)),
         alpha: 255,
         selected: false,
-        label: formatLength(lineLength(draft.segment, pixelSize), pixelSize.unit),
+        label: fullLength(draft.segment, pixelSize),
       });
     }
 
