@@ -24,6 +24,9 @@ export default defineConfig({
         "@emotion/styled",
         "jotai",
         "@biongff/vizarr",
+        // Left for the app to supply, so the ROI layers come from the same copy of deck.gl
+        // the viewer draws with. A layer from a second copy draws nothing.
+        "deck.gl",
       ],
       output: {
         globals: {
