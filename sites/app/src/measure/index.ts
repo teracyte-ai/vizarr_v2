@@ -7,6 +7,9 @@
 export { default as PixelReadout } from "./PixelReadout";
 export type { PixelReadoutProps } from "./PixelReadout";
 
+export { default as MeasurePanel } from "./MeasurePanel";
+export type { MeasurePanelProps } from "./MeasurePanel";
+
 export { useHoverReadout } from "./useHoverReadout";
 export type { HoverReadout, HoverReadoutState } from "./useHoverReadout";
 

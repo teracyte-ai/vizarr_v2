@@ -42,10 +42,10 @@ export function formatValue(value: number): string {
   return Number.isInteger(value) ? value.toLocaleString("en-US") : value.toPrecision(4);
 }
 
-/** The pixel's column and row, and the position of its centre in physical units. */
+/** The pixel's column and row, and the position of its center in physical units. */
 export function formatPosition([x, y]: Pixel, size: PixelSize): string {
-  const centreX = ((x + 0.5) * size.x).toFixed(1);
-  const centreY = ((y + 0.5) * size.y).toFixed(1);
+  const centerX = ((x + 0.5) * size.x).toFixed(1);
+  const centerY = ((y + 0.5) * size.y).toFixed(1);
 
-  return `x ${x}, y ${y} (${centreX}, ${centreY} ${size.unit})`;
+  return `x ${x}, y ${y} (${centerX}, ${centerY} ${size.unit})`;
 }

@@ -9,7 +9,7 @@ import debounce from "just-debounce-it";
 import * as React from "react";
 
 import "@biongff/anndata-zarr/dist/anndata-zarr.css";
-import { PixelReadout, useHoverReadout, useLineTool } from "./measure";
+import { MeasurePanel, PixelReadout, useHoverReadout, useLineTool } from "./measure";
 
 const log = createLogger("vizarr:app");
 
@@ -215,6 +215,7 @@ export default function App() {
                 viewerInfo={viewerInfo}
               />
             )}
+            {measuring && viewerInfo?.pixelSource && <MeasurePanel tool={lineTool} viewerInfo={viewerInfo} />}
             {anndataControllers}
           </div>
           <Vizarr

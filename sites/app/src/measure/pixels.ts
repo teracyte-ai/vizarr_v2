@@ -53,6 +53,13 @@ export function pixelSizeOf(level: { meta?: { physicalSizes?: { [axis: string]: 
   return { x: x.size, y: y.size, unit, fromFile: true };
 }
 
+/** The pixel size as the card shows it, marked when it is the default and not the file's. */
+export function formatPixelSize(size: PixelSize): string {
+  const value = size.x === size.y ? `${size.x}` : `${size.x} × ${size.y}`;
+
+  return `${value} ${size.unit}/px${size.fromFile ? "" : " (default)"}`;
+}
+
 /** What locating a pixel needs from the viewer's pixel source. */
 interface ImageGeometry {
   levels: ReadonlyArray<{ shape: ReadonlyArray<number> }>;
