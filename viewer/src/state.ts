@@ -218,10 +218,11 @@ export const endLoadAtom = atom(null, (_get, set) => {
 
 /**
  * Which pointer interaction the toolbar has selected. "pan" is the viewer's own default;
- * "select" means a host plugin (e.g. the ROI selector) is driving region selection, so
- * the viewer only reports the mode and leaves the behaviour to that plugin.
+ * "select" and "measure" mean a host plugin (e.g. the ROI selector, the measurement
+ * tools) is driving the pointer, so the viewer only reports the mode and leaves the
+ * behaviour to that plugin.
  */
-export type InteractionMode = "pan" | "select";
+export type InteractionMode = "pan" | "select" | "measure";
 export const interactionModeAtom = atom<InteractionMode>("pan");
 
 /**
@@ -362,6 +363,17 @@ export const redirectObjAtom = atom<Redirect | null>(null);
 export const viewportAtom = atom<ViewportSize | null>(null);
 
 export const sourceInfoAtom = atom<WithId<SourceData>[]>([]);
+
+/**
+ * Whether the first source is one field of view rather than a grid of them (a plate, or
+ * a well with several fields). Measuring needs a single image's pixels, so the measure
+ * tool is offered only then. The first source decides, as it does for the image bounds.
+ */
+export function showsSingleImage(sources: ReadonlyArray<Pick<SourceData, "loaders">>): boolean {
+  return sources.length > 0 && !sources[0].loaders;
+}
+
+export const showsSingleImageAtom = atom((get) => showsSingleImage(get(sourceInfoAtom)));
 
 export const addImageAtom = atom(null, async (get, set, config: ImageLayerConfig) => {
   const { createSourceData } = await import("./io");

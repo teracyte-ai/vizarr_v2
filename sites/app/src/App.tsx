@@ -46,6 +46,7 @@ export default function App() {
     labels,
     viewState,
     enableRoi,
+    enableMeasure,
     tableURLs,
   } = React.useMemo(() => {
     const { searchParams } = new URL(window.location.href);
@@ -57,6 +58,7 @@ export default function App() {
       labels: searchParams.getAll("label"),
       viewState: parseViewStateFromUrl(),
       enableRoi: searchParams.get("roi") === "1",
+      enableMeasure: searchParams.get("measure") === "1",
       tableURLs: searchParams.getAll("anndata"),
     };
   }, []);
@@ -221,6 +223,7 @@ export default function App() {
             onPluginHover={selecting ? onHover : undefined}
             labelColours={labelColours}
             enableSelectTool={enableRoi}
+            enableMeasureTool={enableMeasure}
           />
         </AnndataProvider>
       </ThemeProvider>

@@ -30,6 +30,7 @@ import {
   setLabelColorsAtom,
   setTSliceAtom,
   setZSliceAtom,
+  showsSingleImageAtom,
   sourceErrorAtom,
   sourceInfoAtom,
   sourceWarningAtom,
@@ -104,6 +105,12 @@ export interface VizarrViewerProps {
    */
   enableSelectTool?: boolean;
   /**
+   * Show the toolbar's measure tool (and pan with it). Off by default, for the same
+   * reason as `enableSelectTool`. The tool is disabled while the screen shows a grid --
+   * a plate, or a well with several fields -- since measuring needs one field of view.
+   */
+  enableMeasureTool?: boolean;
+  /**
    * Theme for the viewer and anything rendered inside it, defaulting to vizarr's own.
    *
    * Pass `null` when the host application already has a ThemeProvider: the viewer then
@@ -129,6 +136,7 @@ function ViewerBridge({
   onPluginClick,
   onPluginHover,
   enableSelectTool,
+  enableMeasureTool,
   children,
 }: {
   sourceUrls: string[];
@@ -141,6 +149,7 @@ function ViewerBridge({
   onPluginClick?: (coordinate: [number, number]) => boolean;
   onPluginHover?: (coordinate: [number, number] | null) => void;
   enableSelectTool?: boolean;
+  enableMeasureTool?: boolean;
   children?: React.ReactNode;
 }) {
   const imageBounds = useAtomValue(currentImageBoundsAtom);
@@ -169,6 +178,15 @@ function ViewerBridge({
   // Both overlays imply nothing is on screen: an error is only set when every source
   // failed, and no urls means nothing was asked for.
   const nothingToShow = sourceUrls.length === 0 || sourceError !== null;
+  // Measuring needs one field of view. Going up to a plate or a well's grid leaves the
+  // tool nothing to measure, so the toolbar falls back to panning rather than leave a
+  // disabled tool selected.
+  const canMeasure = useAtomValue(showsSingleImageAtom);
+  React.useEffect(() => {
+    if (interactionMode === "measure" && !canMeasure) {
+      setInteractionMode("pan");
+    }
+  }, [interactionMode, canMeasure, setInteractionMode]);
 
   // Notify host application when viewer state changes
   React.useEffect(() => {
@@ -205,7 +223,7 @@ function ViewerBridge({
 
   return (
     <>
-      {!nothingToShow && <Menu enableSelectTool={enableSelectTool} />}
+      {!nothingToShow && <Menu enableSelectTool={enableSelectTool} enableMeasureTool={enableMeasureTool} />}
       <Viewer
         additionalLayers={additionalLayers}
         pluginCursor={pluginCursor}
@@ -242,6 +260,7 @@ function VizarrViewerComponent({
   onPluginClick,
   onPluginHover,
   enableSelectTool,
+  enableMeasureTool,
   children,
   logger,
 }: VizarrViewerProps) {
@@ -400,6 +419,7 @@ function VizarrViewerComponent({
             onPluginClick={onPluginClick}
             onPluginHover={onPluginHover}
             enableSelectTool={enableSelectTool}
+            enableMeasureTool={enableMeasureTool}
           >
             {children}
           </ViewerBridge>
