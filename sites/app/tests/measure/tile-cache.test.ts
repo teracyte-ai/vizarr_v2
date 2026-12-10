@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { TileCache, readPixel } from "../../src/measure/tile-cache";
+import { TileCache, readPixel, tileCacheFor } from "../../src/measure/tile-cache";
 
 /**
  * A level with 10 pixels wide and 7 tall in tiles of 4, to the last column and row of tiles
@@ -60,6 +60,12 @@ test("Beyond its capacity the least recently used tile is dropped", async () => 
   await readPixel(cache, [[0]], [0, 0]); // still kept
   await readPixel(cache, [[0]], [4, 0]); // fetched again
   expect(requests).toEqual(["0|0|0", "0|1|0", "0|2|0", "0|1|0"]);
+});
+
+test("Everything reading one level shares its cache", async () => {
+  const { level } = fakeLevel();
+  expect(tileCacheFor(level)).toBe(tileCacheFor(level));
+  expect(tileCacheFor(fakeLevel().level)).not.toBe(tileCacheFor(level));
 });
 
 test("A failed read is not kept, so the next one tries again", async () => {

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { log } from "./logger";
 import { type Pixel, pixelLocator } from "./pixels";
-import { TileCache, readPixel } from "./tile-cache";
+import { readPixel, tileCacheFor } from "./tile-cache";
 
 /**
  * How long the pointer rests on a pixel before it is read, so that sweeping across the
@@ -51,8 +51,8 @@ export function useHoverReadout(pixelSource: PixelSourceInfo | null, enabled: bo
   const [read, setRead] = useState<{ pixel: Pixel; selections: number[][]; values: number[] } | null>(null);
   const locate = useMemo(() => (pixelSource ? pixelLocator(pixelSource) : null), [pixelSource]);
   const level = pixelSource?.levels[0];
-  // One cache per image.
-  const cache = useMemo(() => (level ? new TileCache(level) : null), [level]);
+  // One cache per image, shared with the line tool.
+  const cache = useMemo(() => (level ? tileCacheFor(level) : null), [level]);
   const selections = useStableSelections(pixelSource);
 
   const onHover = useCallback(

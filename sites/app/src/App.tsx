@@ -9,7 +9,7 @@ import debounce from "just-debounce-it";
 import * as React from "react";
 
 import "@biongff/anndata-zarr/dist/anndata-zarr.css";
-import { PixelReadout, useHoverReadout } from "./measure";
+import { PixelReadout, useHoverReadout, useLineTool } from "./measure";
 
 const log = createLogger("vizarr:app");
 
@@ -192,6 +192,12 @@ export default function App() {
   // While the Measure tool is selected, the pointer reads the pixel under it.
   const measuring = enableMeasure && viewerInfo?.interactionMode === "measure";
   const { onHover: onMeasureHover, readout } = useHoverReadout(viewerInfo?.pixelSource ?? null, measuring);
+  // Dragging draws a line. Lines stay on screen in every mode, until the field of view is left.
+  const lineTool = useLineTool(viewerInfo?.pixelSource ?? null, measuring, viewerInfo?.sourceUrl ?? null);
+  const additionalLayers = React.useMemo(
+    () => [...(enableRoi ? layers : []), ...lineTool.layers],
+    [enableRoi, layers, lineTool.layers],
+  );
   return (
     <div style={{ position: "fixed", inset: 0, backgroundColor: "black" }}>
       <ThemeProvider theme={theme}>
@@ -220,12 +226,15 @@ export default function App() {
             viewState={viewState}
             onViewerStateChange={setViewerInfo}
             onViewStateChange={handleViewStateChange}
-            additionalLayers={enableRoi ? layers : undefined}
+            additionalLayers={additionalLayers}
             pluginCursor={selecting ? cursor : measuring ? "crosshair" : undefined}
             // Only intercept pointer events while the select tool is active, so panning
             // stays unaffected; saved ROI layers keep rendering either way.
             onPluginClick={selecting ? onClick : undefined}
             onPluginHover={selecting ? onHover : measuring ? onMeasureHover : undefined}
+            onPluginDragStart={measuring ? lineTool.onDragStart : undefined}
+            onPluginDrag={measuring ? lineTool.onDrag : undefined}
+            onPluginDragEnd={measuring ? lineTool.onDragEnd : undefined}
             labelColours={labelColours}
             enableSelectTool={enableRoi}
             enableMeasureTool={enableMeasure}
