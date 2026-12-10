@@ -2,12 +2,14 @@ import * as path from "node:path";
 
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
+import { testScope } from "../../vitest.scope.js";
 
 const source = process.env.VIZARR_DATA || "https://livingobjects.ebi.ac.uk/idr/zarr/v0.5/idr0062A/6001240_labels.zarr";
 
 export default defineConfig(({ mode }) => ({
   base: "./",
   plugins: [react()],
+  test: testScope(),
   resolve: {
     alias: {
       // In development, resolve the workspace packages to their sources so that changes
