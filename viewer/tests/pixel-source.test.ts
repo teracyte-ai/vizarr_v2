@@ -25,12 +25,17 @@ const layerProps = {
     [0, 0, 255],
   ] as [number, number, number][],
   channelsVisible: [true, false],
+  contrastLimits: [
+    [10, 200],
+    [0, 255],
+  ] as [number, number][],
+  opacity: 0.8,
 };
 
 test("Channels are named by the channel they show, not by their place in the panel", () => {
   expect(describePixelSource(fieldOfView, layerProps)?.channels).toEqual([
-    { selection: [0, 2, 3, 0, 0], name: "mCherry", color: [255, 0, 0], visible: true },
-    { selection: [0, 0, 3, 0, 0], name: "DAPI", color: [0, 0, 255], visible: false },
+    { selection: [0, 2, 3, 0, 0], name: "mCherry", color: [255, 0, 0], visible: true, contrastLimits: [10, 200] },
+    { selection: [0, 0, 3, 0, 0], name: "DAPI", color: [0, 0, 255], visible: false, contrastLimits: [0, 255] },
   ]);
 });
 
@@ -41,12 +46,18 @@ test("The levels, matrix and axes are the image's own", () => {
   expect(info?.axisLabels).toEqual(["t", "c", "z", "y", "x"]);
 });
 
+test("The opacity is the image's, as the panel sets it", () => {
+  expect(describePixelSource(fieldOfView, layerProps)?.opacity).toBe(0.8);
+});
+
 test("An image without a channel axis has the one channel the file names", () => {
   const single = { ...fieldOfView, axis_labels: ["y", "x"], channel_axis: null, names: ["channel_0"] };
   const info = describePixelSource(single, {
     selections: [[0, 0]],
     colors: [[255, 255, 255]],
     channelsVisible: [true],
+    contrastLimits: [[0, 255]],
+    opacity: 1,
   });
   expect(info?.channels.map((channel) => channel.name)).toEqual(["channel_0"]);
 });

@@ -1,7 +1,9 @@
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import * as zarr from "zarrita";
 import { createSourceData } from "../src/io";
+import { lru } from "../src/lru-store";
 import type { OnClickData } from "../src/state";
-import { joinUrlPath } from "../src/utils";
+import { arrayUrl, joinUrlPath } from "../src/utils";
 import { startFixtureServer } from "./fixture-server";
 
 /**
@@ -47,6 +49,22 @@ describe("joinUrlPath", () => {
   });
 });
 
+describe("arrayUrl", () => {
+  test("joins the array's path to the store's url, before the signature", () => {
+    const store = new zarr.FetchStore(`https://host/?${SIGNATURE}`);
+    expect(arrayUrl({ store, path: "/data/image.zarr/0" })).toBe(`https://host/data/image.zarr/0?${SIGNATURE}`);
+  });
+
+  test("sees through the cache the viewer wraps every store in", () => {
+    const store = lru(new zarr.FetchStore(`https://host/?${SIGNATURE}`));
+    expect(arrayUrl({ store, path: "/image.zarr/1" })).toBe(`https://host/image.zarr/1?${SIGNATURE}`);
+  });
+
+  test("is null for a store that has no url to open", () => {
+    expect(arrayUrl({ store: new Map<string, Uint8Array>(), path: "/image.zarr/0" })).toBeNull();
+  });
+});
+
 describe("a server that requires a signature", () => {
   let origin: string;
   let stop: () => Promise<void>;
@@ -66,6 +84,18 @@ describe("a server that requires a signature", () => {
     expect(unsigned.status).toBe(403);
     const signed = await fetch(`${origin}/image-labels-v04.zarr/.zattrs?${SIGNATURE}`);
     expect(signed.status).toBe(200);
+  });
+
+  test("each level of an image knows its url, signature kept, and the url opens", async () => {
+    const [image] = await createSourceData({ source: `${origin}/image-v04.zarr?${SIGNATURE}` });
+
+    expect(image.loader.map((level) => level.url)).toEqual([
+      `${origin}/image-v04.zarr/0?${SIGNATURE}`,
+      `${origin}/image-v04.zarr/1?${SIGNATURE}`,
+    ]);
+    // Opened afresh, as another page would open it: the server accepts the url.
+    const response = await fetch(joinUrlPath(image.loader[0].url as string, ".zarray"));
+    expect(response.status).toBe(200);
   });
 
   test("an image's label image is read through the signed url", async () => {
