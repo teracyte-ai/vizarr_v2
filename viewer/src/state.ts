@@ -189,6 +189,15 @@ export const viewStateAtom = atom<ViewState | null>(null);
  */
 export const panelInsetAtom = atom(0);
 
+/**
+ * Where the toolbar beside the panel ends, in pixels from the viewport's top edge, its
+ * padding included. 0 when there is no toolbar.
+ *
+ * Reported by the toolbar because its height depends on which tools are shown. A plugin
+ * places anything that goes under the toolbar, such as a card, from here.
+ */
+export const toolbarBottomAtom = atom(0);
+
 export const sourceErrorAtom = atom<string | null>(null);
 export const sourceWarningAtom = atom<string[]>([]);
 

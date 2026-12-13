@@ -38,6 +38,7 @@ import {
   sourceErrorAtom,
   sourceInfoAtom,
   sourceWarningAtom,
+  toolbarBottomAtom,
   viewStateAtom,
   viewportAtom,
 } from "../state";
@@ -85,6 +86,12 @@ export interface ViewerInfo {
    * there is no panel. Anything drawn over the image's left side should start past it.
    */
   panelInset: number;
+  /**
+   * Where the toolbar beside the panel ends, in CSS pixels from the canvas's top edge, its
+   * padding included. 0 when there is no toolbar. Anything placed under the toolbar, such
+   * as a plugin's card, should start here.
+   */
+  toolbarBottom: number;
 }
 
 export interface VizarrViewerProps {
@@ -198,6 +205,7 @@ function ViewerBridge({
   const isLoading = useAtomValue(isLoadingAtom);
   const pixelSource = useAtomValue(currentPixelSourceAtom);
   const panelInset = useAtomValue(panelInsetAtom);
+  const toolbarBottom = useAtomValue(toolbarBottomAtom);
   const sourceInfo = useAtomValue(sourceInfoAtom);
   // Reported from what is loaded rather than from the props, so a host following along
   // -- the ROI plugin looks up its tables by this -- sees the well, not the plate it
@@ -240,6 +248,7 @@ function ViewerBridge({
       trail: reportedTrail,
       pixelSource,
       panelInset,
+      toolbarBottom,
     });
   }, [
     sourceUrls,
@@ -257,6 +266,7 @@ function ViewerBridge({
     reportedTrail,
     pixelSource,
     panelInset,
+    toolbarBottom,
     onViewerStateChange,
   ]);
 

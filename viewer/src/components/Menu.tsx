@@ -24,6 +24,7 @@ import {
   showsSingleImageAtom,
   sourceInfoAtom,
   sourceInfoAtomAtoms,
+  toolbarBottomAtom,
 } from "../state";
 import { tokens } from "../theme";
 import { REPOSITORY_URL } from "../utils";
@@ -60,6 +61,26 @@ function Menu({
       setPanelInset(0);
     };
   }, [setPanelInset]);
+
+  // The toolbar's height depends on which tools are shown, so its bottom edge is measured
+  // too. A plugin reads it to place something under the toolbar, such as a card.
+  const railRef = React.useRef<HTMLDivElement | null>(null);
+  const setToolbarBottom = useSetAtom(toolbarBottomAtom);
+  React.useEffect(() => {
+    const element = railRef.current;
+    if (!element) {
+      return;
+    }
+    // The border box, not the observed content box: the padding under the last group keeps
+    // whatever goes below as far from the buttons as the buttons are from the edges.
+    const observer = new ResizeObserver(() => setToolbarBottom(element.offsetTop + element.offsetHeight));
+    observer.observe(element);
+    return () => {
+      observer.disconnect();
+      // The toolbar is gone, so there is nothing to place anything under.
+      setToolbarBottom(0);
+    };
+  }, [setToolbarBottom]);
   const [interactionMode, setInteractionMode] = useAtom(interactionModeAtom);
   const canMeasure = useAtomValue(showsSingleImageAtom);
   const [, setViewState] = useViewState();
@@ -175,6 +196,7 @@ function Menu({
         </Box>
       </Box>
       <Box
+        ref={railRef}
         sx={{
           pointerEvents: "auto",
           display: "flex",
