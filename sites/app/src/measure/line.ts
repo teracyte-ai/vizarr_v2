@@ -73,6 +73,11 @@ export function lineTitle(line: Pick<DrawnLine, "number" | "name">): string {
   return line.name ? `#${line.number} ${line.name}` : `#${line.number}`;
 }
 
+/** The line's length in pixels. */
+export function pixelLength([start, end]: Segment): number {
+  return Math.hypot(end[0] - start[0], end[1] - start[1]);
+}
+
 /**
  * The line's length in pixels and in physical units. Pixels need not be square, so each
  * axis is scaled before measuring.
@@ -127,6 +132,16 @@ export function formatLength({ pixels, physical }: { pixels: number; physical: n
   return `${formatPhysical(physical, unit)} (${formatPixel(pixels)})`;
 }
 
+/** A line's length in physical units, or in pixels while the pixel size is not known. */
+export function briefLength(segment: Segment, size: PixelSize | null): string {
+  return size ? formatPhysical(lineLength(segment, size).physical, size.unit) : formatPixel(pixelLength(segment));
+}
+
+/** A line's length in physical units and in pixels, or only in pixels while the pixel size is not known. */
+export function fullLength(segment: Segment, size: PixelSize | null): string {
+  return size ? formatLength(lineLength(segment, size), size.unit) : formatPixel(pixelLength(segment));
+}
+
 /** A mean to four significant figures, or to one decimal from 100 up, never in exponent form. */
 export function formatMean(value: number): string {
   return Math.abs(value) >= 100
@@ -138,10 +153,8 @@ export function formatMean(value: number): string {
  * The text beside a line. On its own plane: Its length, then each channel's mean.
  * On any other plane its values do not apply, so it names the plane the line belongs to.
  */
-export function lineLabel(line: DrawnLine, onThisPlane: boolean, size: PixelSize): string {
-  const detail = onThisPlane
-    ? formatPhysical(lineLength(line.segment, size).physical, size.unit)
-    : planeName(line.plane);
+export function lineLabel(line: DrawnLine, onThisPlane: boolean, size: PixelSize | null): string {
+  const detail = onThisPlane ? briefLength(line.segment, size) : planeName(line.plane);
 
   return `${lineTitle(line)} - ${detail}`;
 }

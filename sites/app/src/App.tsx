@@ -9,7 +9,7 @@ import debounce from "just-debounce-it";
 import * as React from "react";
 
 import "@biongff/anndata-zarr/dist/anndata-zarr.css";
-import { MeasurePanel, PixelReadout, useHoverReadout, useLineTool } from "./measure";
+import { MeasurePanel, PixelReadout, useHoverReadout, useLineTool, usePixelSize } from "./measure";
 
 const log = createLogger("vizarr:app");
 
@@ -193,7 +193,8 @@ export default function App() {
   const measuring = enableMeasure && viewerInfo?.interactionMode === "measure";
   const { onHover: onMeasureHover, readout } = useHoverReadout(viewerInfo?.pixelSource ?? null, measuring);
   // Dragging draws a line. Lines stay on screen in every mode, until the field of view is left.
-  const lineTool = useLineTool(viewerInfo?.pixelSource ?? null, measuring, viewerInfo?.sourceUrl ?? null);
+  const pixelSize = usePixelSize(viewerInfo?.pixelSource ?? null, viewerInfo?.sourceUrl ?? null);
+  const lineTool = useLineTool(viewerInfo?.pixelSource ?? null, measuring, viewerInfo?.sourceUrl ?? null, pixelSize);
   const additionalLayers = React.useMemo(
     () => [...(enableRoi ? layers : []), ...lineTool.layers],
     [enableRoi, layers, lineTool.layers],
@@ -244,6 +245,7 @@ export default function App() {
             <PixelReadout
               readout={readout}
               pixelSource={viewerInfo.pixelSource}
+              pixelSize={pixelSize}
               panelInset={viewerInfo.panelInset}
               viewport={viewerInfo.viewport}
             />
