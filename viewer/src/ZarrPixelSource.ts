@@ -1,5 +1,5 @@
 import * as zarr from "zarrita";
-import { assert } from "./utils";
+import { assert, arrayUrl } from "./utils";
 
 import type * as viv from "@vivjs/types";
 
@@ -95,6 +95,16 @@ export class ZarrPixelSource implements viv.PixelSource<Array<string>> {
 
   get shape() {
     return this.#arr.shape;
+  }
+
+  /**
+   * Where this level's data lives, as a URL with the image's query string (its success
+   * token, when it has one) kept last and unchanged. Null when the image is no read over
+   * HTTP. A plugin that reads the level somewhere the viewer is not, such as another tab,
+   * opens it from here.
+   */
+  get url(): string | null {
+    return arrayUrl(this.#arr);
   }
 
   /**

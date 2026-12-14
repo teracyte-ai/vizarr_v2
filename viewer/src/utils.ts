@@ -220,6 +220,21 @@ export function joinUrlPath(source: string, ...segments: (string | undefined)[])
   return `${join(base, ...parts.filter((p) => p !== ""))}${suffix}`;
 }
 
+/**
+ * Where an array lives, as a URL. The store's URL with the array's path joined on, and
+ * the query string (a signed URL's signature) kept last and unchanged. Null for a store
+ * that is not read over HTTP, such as a ZIP file, a reference file or a store a host
+ * passed in, since those have no URL that another page could open.
+ */
+export function arrayUrl(arr: Pick<zarr.Array<zarr.DataType, zarr.Readable>, "store" | "path">): string | null {
+  // normalizeStore wraps every store in a cache, a Proxy, which still answers to instanceOf.
+  if (!(arr.store instanceof zarr.FetchStore)) {
+    return null;
+  }
+
+  return joinUrlPath(String(arr.store.url), arr.path);
+}
+
 export function getAxisLabels(
   arr: zarr.Array<zarr.DataType, zarr.Readable>,
   axis_labels?: string[],

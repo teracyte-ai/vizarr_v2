@@ -189,6 +189,15 @@ export const viewStateAtom = atom<ViewState | null>(null);
  */
 export const panelInsetAtom = atom(0);
 
+/**
+ * Where the toolbar beside the panel ends, in pixels from the viewport's top edge, its
+ * padding included. 0 when there is no toolbar.
+ *
+ * Reported by the toolbar because its height depends on which tools are shown. A plugin
+ * places anything that goes under the toolbar, such as a card, from here.
+ */
+export const toolbarBottomAtom = atom(0);
+
 export const sourceErrorAtom = atom<string | null>(null);
 export const sourceWarningAtom = atom<string[]>([]);
 
@@ -420,6 +429,11 @@ export interface PixelSourceChannel {
   /** Display color, RGB from 0 to 255. */
   color: [number, number, number];
   visible: boolean;
+  /**
+   * The channel's display range, as the panel's slider sets it. Values at or below the
+   * first show as black, values at or above the second at full color.
+   */
+  contrastLimits: [min: number, max: number];
 }
 
 /** What a plugin needs to read the pixels of the image on the screen. */
@@ -434,6 +448,8 @@ export interface PixelSourceInfo {
   /** The array's axis names in order, such as ["t", "c", "z", "y", "x"]. */
   axisLabels: string[];
   channels: PixelSourceChannel[];
+  /** The image's opacity, from 0 to 1, as the panel's slider sets it. */
+  opacity: number;
 }
 
 /**
@@ -442,7 +458,7 @@ export interface PixelSourceInfo {
  */
 export function describePixelSource(
   source: Pick<SourceData, "loader" | "loaders" | "model_matrix" | "axis_labels" | "channel_axis" | "names">,
-  layerProps: Pick<BaseLayerProps, "selections" | "colors" | "channelsVisible">,
+  layerProps: Pick<BaseLayerProps, "selections" | "colors" | "channelsVisible" | "contrastLimits" | "opacity">,
 ): PixelSourceInfo | null {
   if (source.loaders) {
     return null;
@@ -463,8 +479,10 @@ export function describePixelSource(
         name: source.names[channelIndex] ?? `channel_${channelIndex}`,
         color: layerProps.colors[index],
         visible: layerProps.channelsVisible[index],
+        contrastLimits: layerProps.contrastLimits[index],
       };
     }),
+    opacity: layerProps.opacity,
   };
 }
 
