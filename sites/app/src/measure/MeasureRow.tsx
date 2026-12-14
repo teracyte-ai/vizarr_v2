@@ -49,7 +49,10 @@ export default function MeasureRow({
   const plane = planeName(line.plane);
 
   return (
-    <Box sx={{ borderRadius: 0.5, backgroundColor: selected ? "rgba(255, 255, 255, 0.06)" : undefined }}>
+    <Box
+      data-line-id={line.id}
+      sx={{ borderRadius: 0.5, backgroundColor: selected ? "rgba(255, 255, 255, 0.06)" : undefined }}
+    >
       <Box
         onClick={onSelect}
         sx={{

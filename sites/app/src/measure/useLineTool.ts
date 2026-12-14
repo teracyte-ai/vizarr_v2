@@ -2,12 +2,11 @@ import type { PixelSourceInfo, PluginPointer } from "@biongff/vizarr";
 import type { Layer } from "deck.gl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { clampToImage, imagePointLocator, imageSize, isOnImage } from "../shared";
 import {
   type DrawnLine,
   type Segment,
-  clampToImage,
   fullLength,
-  isOnImage,
   lineColor,
   lineLabel,
   lineSamples,
@@ -17,7 +16,7 @@ import {
 } from "./line";
 import { FADED_ALPHA, type LineMark, lineLayers } from "./line-layers";
 import { log } from "./logger";
-import { type PixelSize, imagePointLocator, imageSize } from "./pixels";
+import type { PixelSize } from "./pixels";
 import { readMeans, tileCacheFor } from "./tile-cache";
 
 /** A drag shorter than this, in screen pixels, is a click, and draws nothing. */

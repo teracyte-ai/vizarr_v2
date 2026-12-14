@@ -29,3 +29,19 @@ export function viewOfLine(
 
   return { target: [(startX + endX) / 2 - shift, (startY + endY) / 2], zoom };
 }
+
+/**
+ * How far to scroll a list so that a row in it is in sight. As little as possible, and only
+ * as far as the row's top when the row is taller than the list.
+ */
+export function scrollToShow(top: number, bottom: number, height: number): number {
+  if (top < 0) {
+    return top;
+  }
+
+  if (bottom > height) {
+    return Math.min(bottom - height, top);
+  }
+
+  return 0;
+}

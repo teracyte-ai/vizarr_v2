@@ -216,7 +216,6 @@ export default function App() {
                 viewerInfo={viewerInfo}
               />
             )}
-            {measuring && viewerInfo?.pixelSource && <MeasurePanel tool={lineTool} viewerInfo={viewerInfo} />}
             {anndataControllers}
           </div>
           <Vizarr
@@ -241,6 +240,7 @@ export default function App() {
             enableSelectTool={enableRoi}
             enableMeasureTool={enableMeasure}
           />
+          {measuring && viewerInfo?.pixelSource && <MeasurePanel tool={lineTool} viewerInfo={viewerInfo} />}
           {readout && viewerInfo?.pixelSource && (
             <PixelReadout
               readout={readout}
