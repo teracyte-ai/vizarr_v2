@@ -2,11 +2,9 @@ import { expect, test } from "vitest";
 import {
   type DrawnLine,
   briefLength,
-  clampToImage,
   formatLength,
   formatMean,
   fullLength,
-  isOnImage,
   lineColor,
   lineLabel,
   lineLength,
@@ -92,13 +90,6 @@ test("A line shorter than a pixel still takes two samples", () => {
     [5, 5],
     [5, 5],
   ]);
-});
-
-test("A line starts only on the image, and stops at its edge when dragged past it", () => {
-  expect(isOnImage([0, 0], [10, 10])).toBe(true);
-  expect(isOnImage([10, 5], [10, 10])).toBe(false);
-  expect(isOnImage([-0.1, 5], [10, 10])).toBe(false);
-  expect(clampToImage([12, -3], [10, 10])).toEqual([10, 0]);
 });
 
 test("A plane is every axis but the channel, y and x", () => {

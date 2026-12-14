@@ -1,4 +1,5 @@
-import type { Pixel, PixelSize, Point } from "./pixels";
+import type { Point } from "../shared";
+import type { Pixel, PixelSize } from "./pixels";
 
 /** A straight line between two positions in the full resolution image, start first. */
 export type Segment = [start: Point, end: Point];
@@ -105,16 +106,6 @@ export function lineSamples([start, end]: Segment, [width, height]: [number, num
   }
 
   return samples;
-}
-
-/** Whether a point is on the image, its far edges excluded, as a line has to start there. */
-export function isOnImage([x, y]: Point, [width, height]: [number, number]): boolean {
-  return x >= 0 && y >= 0 && x < width && y < height;
-}
-
-/** The nearest point on the image, so a line dragged past its edge ends on the edge. */
-export function clampToImage([x, y]: Point, [width, height]: [number, number]): Point {
-  return [Math.min(Math.max(x, 0), width), Math.min(Math.max(y, 0), height)];
 }
 
 /** A length in physical units, to two decimals. */

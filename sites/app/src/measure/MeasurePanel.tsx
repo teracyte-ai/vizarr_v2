@@ -15,6 +15,7 @@ import {
 } from "@mui/material";
 import { useEffect, useRef, useState } from "react";
 
+import { CARD_GAP, TOOLBAR_WIDTH } from "../shared";
 import MeasureRow from "./MeasureRow";
 import type { Color, DrawnLine } from "./line";
 import { scrollToShow, viewOfLine } from "./navigate";
@@ -26,9 +27,6 @@ export interface MeasurePanelProps {
   /** The viewer's state, to go to a line: its view, Z and T, and the panel's width. */
   viewerInfo: ViewerInfo;
 }
-
-const TOOLBAR_WIDTH = 48;
-const CARD_TOP = 8;
 
 /** Where the pixel size in the card's header comes from. */
 function pixelSizeNote(size: PixelSize | null): string {
@@ -90,10 +88,10 @@ export default function MeasurePanel({ tool, viewerInfo }: MeasurePanelProps) {
       sx={{
         position: "absolute",
         zIndex: 1,
-        top: CARD_TOP,
+        top: CARD_GAP,
         left: viewerInfo.panelInset + TOOLBAR_WIDTH,
         width: minimized ? "auto" : 340,
-        maxWidth: `calc(100% - ${viewerInfo.panelInset + TOOLBAR_WIDTH + CARD_TOP}px)`,
+        maxWidth: `calc(100% - ${viewerInfo.panelInset + TOOLBAR_WIDTH + CARD_GAP}px)`,
         padding: "4px 8px",
         backgroundColor: tokens.panel.background,
         border: `1px solid ${tokens.panel.border}`,
