@@ -35,6 +35,7 @@ import {
   setTSliceAtom,
   setZSliceAtom,
   showsSingleImageAtom,
+  showsTimeSeriesAtom,
   sourceErrorAtom,
   sourceInfoAtom,
   sourceWarningAtom,
@@ -138,6 +139,12 @@ export interface VizarrViewerProps {
    */
   enableMeasureTool?: boolean;
   /**
+   * Show the toolbar's time-lapse tool (and pan with it). Off by default, for the same
+   * reason as `enableSelectTool`. The tool is disabled unless the screen shows one field
+   * of view with more than one timepoint.
+   */
+  enableTimelapseTool?: boolean;
+  /**
    * Theme for the viewer and anything rendered inside it, defaulting to vizarr's own.
    *
    * Pass `null` when the host application already has a ThemeProvider: the viewer then
@@ -167,6 +174,7 @@ function ViewerBridge({
   onPluginDragEnd,
   enableSelectTool,
   enableMeasureTool,
+  enableTimelapseTool,
   children,
 }: {
   sourceUrls: string[];
@@ -183,6 +191,7 @@ function ViewerBridge({
   onPluginDragEnd?: (pointer: PluginPointer) => void;
   enableSelectTool?: boolean;
   enableMeasureTool?: boolean;
+  enableTimelapseTool?: boolean;
   children?: React.ReactNode;
 }) {
   const imageBounds = useAtomValue(currentImageBoundsAtom);
@@ -213,15 +222,16 @@ function ViewerBridge({
   // Both overlays imply nothing is on screen: an error is only set when every source
   // failed, and no urls means nothing was asked for.
   const nothingToShow = sourceUrls.length === 0 || sourceError !== null;
-  // Measuring needs one field of view. Going up to a plate or a well's grid leaves the
-  // tool nothing to measure, so the toolbar falls back to panning rather than leave a
-  // disabled tool selected.
+  // Measuring needs one field of view, and a time-lapse one with several timepoints.
+  // Going up to a plate or a well's grid leaves the tool nothing to work on, so the
+  // toolbar falls back to panning rather than leave a disabled tool selected.
   const canMeasure = useAtomValue(showsSingleImageAtom);
+  const canTimelapse = useAtomValue(showsTimeSeriesAtom);
   React.useEffect(() => {
-    if (interactionMode === "measure" && !canMeasure) {
+    if ((interactionMode === "measure" && !canMeasure) || (interactionMode === "timelapse" && !canTimelapse)) {
       setInteractionMode("pan");
     }
-  }, [interactionMode, canMeasure, setInteractionMode]);
+  }, [interactionMode, canMeasure, canTimelapse, setInteractionMode]);
 
   // Notify host application when viewer state changes
   React.useEffect(() => {
@@ -262,7 +272,13 @@ function ViewerBridge({
 
   return (
     <>
-      {!nothingToShow && <Menu enableSelectTool={enableSelectTool} enableMeasureTool={enableMeasureTool} />}
+      {!nothingToShow && (
+        <Menu
+          enableSelectTool={enableSelectTool}
+          enableMeasureTool={enableMeasureTool}
+          enableTimelapseTool={enableTimelapseTool}
+        />
+      )}
       <Viewer
         additionalLayers={additionalLayers}
         pluginCursor={pluginCursor}
@@ -306,6 +322,7 @@ function VizarrViewerComponent({
   onPluginDragEnd,
   enableSelectTool,
   enableMeasureTool,
+  enableTimelapseTool,
   children,
   logger,
 }: VizarrViewerProps) {
@@ -468,6 +485,7 @@ function VizarrViewerComponent({
             onPluginDragEnd={onPluginDragEnd}
             enableSelectTool={enableSelectTool}
             enableMeasureTool={enableMeasureTool}
+            enableTimelapseTool={enableTimelapseTool}
           >
             {children}
           </ViewerBridge>
