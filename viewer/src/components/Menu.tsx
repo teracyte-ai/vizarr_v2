@@ -5,6 +5,7 @@ import {
   Fullscreen,
   GitHub,
   HighlightAlt,
+  Movie,
   PanTool,
   Remove,
   Straighten,
@@ -22,8 +23,10 @@ import {
   interactionModeAtom,
   panelInsetAtom,
   showsSingleImageAtom,
+  showsTimeSeriesAtom,
   sourceInfoAtom,
   sourceInfoAtomAtoms,
+  toolbarBottomAtom,
 } from "../state";
 import { tokens } from "../theme";
 import { REPOSITORY_URL } from "../utils";
@@ -37,7 +40,8 @@ function Menu({
   open,
   enableSelectTool = false,
   enableMeasureTool = false,
-}: { open?: boolean; enableSelectTool?: boolean; enableMeasureTool?: boolean }) {
+  enableTimelapseTool = false,
+}: { open?: boolean; enableSelectTool?: boolean; enableMeasureTool?: boolean; enableTimelapseTool?: boolean }) {
   const sourceInfo = useAtomValue(sourceInfoAtom);
   const sourceAtoms = useAtomValue(sourceInfoAtomAtoms);
   const [hidden, toggle] = useReducer((v) => !v, !(open ?? true));
@@ -60,8 +64,29 @@ function Menu({
       setPanelInset(0);
     };
   }, [setPanelInset]);
+
+  // The toolbar's height depends on which tools are shown, so its bottom edge is measured
+  // too. A plugin reads it to place something under the toolbar, such as a card.
+  const railRef = React.useRef<HTMLDivElement | null>(null);
+  const setToolbarBottom = useSetAtom(toolbarBottomAtom);
+  React.useEffect(() => {
+    const element = railRef.current;
+    if (!element) {
+      return;
+    }
+    // The border box, not the observed content box: the padding under the last group keeps
+    // whatever goes below as far from the buttons as the buttons are from the edges.
+    const observer = new ResizeObserver(() => setToolbarBottom(element.offsetTop + element.offsetHeight));
+    observer.observe(element);
+    return () => {
+      observer.disconnect();
+      // The toolbar is gone, so there is nothing to place anything under.
+      setToolbarBottom(0);
+    };
+  }, [setToolbarBottom]);
   const [interactionMode, setInteractionMode] = useAtom(interactionModeAtom);
   const canMeasure = useAtomValue(showsSingleImageAtom);
+  const canTimelapse = useAtomValue(showsTimeSeriesAtom);
   const [, setViewState] = useViewState();
   const fitViewState = useAtomValue(firstLayerFitAtom);
 
@@ -175,6 +200,7 @@ function Menu({
         </Box>
       </Box>
       <Box
+        ref={railRef}
         sx={{
           pointerEvents: "auto",
           display: "flex",
@@ -192,7 +218,7 @@ function Menu({
           {hidden ? <ChevronRight /> : <ChevronLeft />}
         </IconButton>
         {/* Only shown when a host plugin consumes the mode, so there is no inert tool. */}
-        {(enableSelectTool || enableMeasureTool) && (
+        {(enableSelectTool || enableMeasureTool || enableTimelapseTool) && (
           <Box sx={railGroupSx}>
             <Tooltip title="Pan" placement="right">
               <IconButton
@@ -213,7 +239,7 @@ function Menu({
                 <IconButton
                   sx={{
                     ...railGroupButtonSx,
-                    ...(enableMeasureTool ? railDividerSx : {}),
+                    ...(enableMeasureTool || enableTimelapseTool ? railDividerSx : {}),
                     backgroundColor: interactionMode === "select" ? tokens.rail.active : tokens.rail.background,
                   }}
                   onClick={() => setInteractionMode("select")}
@@ -230,6 +256,7 @@ function Menu({
                   <IconButton
                     sx={{
                       ...railGroupButtonSx,
+                      ...(enableTimelapseTool ? railDividerSx : {}),
                       backgroundColor: interactionMode === "measure" ? tokens.rail.active : tokens.rail.background,
                     }}
                     onClick={() => setInteractionMode("measure")}
@@ -238,6 +265,27 @@ function Menu({
                     aria-pressed={interactionMode === "measure"}
                   >
                     <Straighten />
+                  </IconButton>
+                </Box>
+              </Tooltip>
+            )}
+            {enableTimelapseTool && (
+              <Tooltip
+                title={canTimelapse ? "Time-lapse" : "Open a field of view with more than one timepoint"}
+                placement="right"
+              >
+                <Box component="span" sx={{ display: "flex" }}>
+                  <IconButton
+                    sx={{
+                      ...railGroupButtonSx,
+                      backgroundColor: interactionMode === "timelapse" ? tokens.rail.active : tokens.rail.background,
+                    }}
+                    onClick={() => setInteractionMode("timelapse")}
+                    disabled={!canTimelapse}
+                    aria-label="Time-lapse"
+                    aria-pressed={interactionMode === "timelapse"}
+                  >
+                    <Movie />
                   </IconButton>
                 </Box>
               </Tooltip>

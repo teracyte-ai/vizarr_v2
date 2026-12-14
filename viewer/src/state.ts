@@ -189,6 +189,15 @@ export const viewStateAtom = atom<ViewState | null>(null);
  */
 export const panelInsetAtom = atom(0);
 
+/**
+ * Where the toolbar beside the panel ends, in pixels from the viewport's top edge, its
+ * padding included. 0 when there is no toolbar.
+ *
+ * Reported by the toolbar because its height depends on which tools are shown. A plugin
+ * places anything that goes under the toolbar, such as a card, from here.
+ */
+export const toolbarBottomAtom = atom(0);
+
 export const sourceErrorAtom = atom<string | null>(null);
 export const sourceWarningAtom = atom<string[]>([]);
 
@@ -219,11 +228,11 @@ export const endLoadAtom = atom(null, (_get, set) => {
 
 /**
  * Which pointer interaction the toolbar has selected. "pan" is the viewer's own default;
- * "select" and "measure" mean a host plugin (e.g. the ROI selector, the measurement
- * tools) is driving the pointer, so the viewer only reports the mode and leaves the
- * behaviour to that plugin.
+ * "select", "measure", and "timelapse" mean a host plugin (e.g. the ROI selector, the
+ * measurement tools, the time-lapse tool) is driving the pointer, so the viewer only reports
+ * the mode and leaves the behavior to that plugin.
  */
-export type InteractionMode = "pan" | "select" | "measure";
+export type InteractionMode = "pan" | "select" | "measure" | "timelapse";
 export const interactionModeAtom = atom<InteractionMode>("pan");
 
 /**
@@ -387,6 +396,27 @@ export function showsSingleImage(sources: ReadonlyArray<Pick<SourceData, "loader
 
 export const showsSingleImageAtom = atom((get) => showsSingleImage(get(sourceInfoAtom)));
 
+/** What `showsTimeSeries` reads from a source. Whether it is a grid, its axes, and its shape. */
+type TimeSeriesSource = Pick<SourceData, "loaders" | "axis_labels"> & {
+  loader: ReadonlyArray<Pick<ZarrPixelSource, "shape">>;
+};
+
+/** Whether the first source is one field of view with more than one timepoint. A
+ * time-lapse needs both. One image's pixels, and a T axis to step through. The first
+ * source decides, as it does for `showsSingleImage`.
+ */
+export function showsTimeSeries(sources: ReadonlyArray<TimeSeriesSource>): boolean {
+  if (!showsSingleImage(sources)) {
+    return false;
+  }
+
+  const tAxisIndex = sources[0].axis_labels.indexOf("t");
+
+  return tAxisIndex !== -1 && (sources[0].loader[0]?.shape[tAxisIndex] ?? 0) > 1;
+}
+
+export const showsTimeSeriesAtom = atom((get) => showsTimeSeries(get(sourceInfoAtom)));
+
 /** One channel on screen, in the order the channels panel lists them. */
 export interface PixelSourceChannel {
   /**
@@ -399,6 +429,11 @@ export interface PixelSourceChannel {
   /** Display color, RGB from 0 to 255. */
   color: [number, number, number];
   visible: boolean;
+  /**
+   * The channel's display range, as the panel's slider sets it. Values at or below the
+   * first show as black, values at or above the second at full color.
+   */
+  contrastLimits: [min: number, max: number];
 }
 
 /** What a plugin needs to read the pixels of the image on the screen. */
@@ -413,6 +448,8 @@ export interface PixelSourceInfo {
   /** The array's axis names in order, such as ["t", "c", "z", "y", "x"]. */
   axisLabels: string[];
   channels: PixelSourceChannel[];
+  /** The image's opacity, from 0 to 1, as the panel's slider sets it. */
+  opacity: number;
 }
 
 /**
@@ -421,7 +458,7 @@ export interface PixelSourceInfo {
  */
 export function describePixelSource(
   source: Pick<SourceData, "loader" | "loaders" | "model_matrix" | "axis_labels" | "channel_axis" | "names">,
-  layerProps: Pick<BaseLayerProps, "selections" | "colors" | "channelsVisible">,
+  layerProps: Pick<BaseLayerProps, "selections" | "colors" | "channelsVisible" | "contrastLimits" | "opacity">,
 ): PixelSourceInfo | null {
   if (source.loaders) {
     return null;
@@ -442,8 +479,10 @@ export function describePixelSource(
         name: source.names[channelIndex] ?? `channel_${channelIndex}`,
         color: layerProps.colors[index],
         visible: layerProps.channelsVisible[index],
+        contrastLimits: layerProps.contrastLimits[index],
       };
     }),
+    opacity: layerProps.opacity,
   };
 }
 

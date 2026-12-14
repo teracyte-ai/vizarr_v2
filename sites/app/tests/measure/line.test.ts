@@ -1,10 +1,10 @@
 import { expect, test } from "vitest";
 import {
   type DrawnLine,
-  clampToImage,
+  briefLength,
   formatLength,
   formatMean,
-  isOnImage,
+  fullLength,
   lineColor,
   lineLabel,
   lineLength,
@@ -18,7 +18,7 @@ import {
 } from "../../src/measure/line";
 import type { PixelSize } from "../../src/measure/pixels";
 
-const HALF_MICRON: PixelSize = { x: 0.5, y: 0.5, unit: "µm", fromFile: true };
+const HALF_MICRON: PixelSize = { x: 0.5, y: 0.5, unit: "µm" };
 
 test("A 40 pixel line at 0.5 µm a pixel is 20 µm long", () => {
   expect(
@@ -38,7 +38,7 @@ test("Pixels that are not square are scaled per axis before measuring", () => {
       [0, 0],
       [3, 2],
     ],
-    { x: 1, y: 2, unit: "µm", fromFile: true },
+    { x: 1, y: 2, unit: "µm" },
   );
   expect(pixels).toBeCloseTo(Math.sqrt(13), 12);
   expect(physical).toBe(5);
@@ -90,13 +90,6 @@ test("A line shorter than a pixel still takes two samples", () => {
     [5, 5],
     [5, 5],
   ]);
-});
-
-test("A line starts only on the image, and stops at its edge when dragged past it", () => {
-  expect(isOnImage([0, 0], [10, 10])).toBe(true);
-  expect(isOnImage([10, 5], [10, 10])).toBe(false);
-  expect(isOnImage([-0.1, 5], [10, 10])).toBe(false);
-  expect(clampToImage([12, -3], [10, 10])).toEqual([10, 0]);
 });
 
 test("A plane is every axis but the channel, y and x", () => {
@@ -170,6 +163,14 @@ test("On its own plane a label gives the line's title and length", () => {
 
 test("On another plane a label names the line's plane instead of its length", () => {
   expect(lineLabel(line, false, HALF_MICRON)).toBe("#2 - t 0, z 2");
+});
+
+test("Without a pixel size, lengths are in pixels", () => {
+  expect(briefLength(line.segment, HALF_MICRON)).toBe("20.00 µm");
+  expect(briefLength(line.segment, null)).toBe("40.0 px");
+  expect(fullLength(line.segment, HALF_MICRON)).toBe("20.00 µm (40.0 px)");
+  expect(fullLength(line.segment, null)).toBe("40.0 px");
+  expect(lineLabel(line, true, null)).toBe("#2 - 40.0 px");
 });
 
 test("Each channel's mean is listed by name, or marked while read or when it failed", () => {

@@ -1,6 +1,6 @@
 import { Matrix4 } from "math.gl";
 import { expect, test } from "vitest";
-import { viewOfLine } from "../../src/measure/navigate";
+import { scrollToShow, viewOfLine } from "../../src/measure/navigate";
 
 const viewport = { width: 1000, height: 800 };
 
@@ -65,4 +65,20 @@ test("Going to a slanted line centers it on both axes", () => {
   expect(view.zoom).toBeCloseTo(1, 12);
   expect(view.target[0]).toBeCloseTo(10, 12);
   expect(view.target[1]).toBeCloseTo(180, 12);
+});
+
+test("A row in sight of the list is not scrolled to", () => {
+  expect(scrollToShow(28, 56, 154)).toBe(0);
+});
+
+test("A row below the list scrolls up just far enough to show its bottom", () => {
+  expect(scrollToShow(140, 234, 154)).toBe(80);
+});
+
+test("A row above the list scrolls down to its top", () => {
+  expect(scrollToShow(-40, -12, 154)).toBe(-40);
+});
+
+test("A row taller than the list shows its top", () => {
+  expect(scrollToShow(100, 300, 154)).toBe(100);
 });

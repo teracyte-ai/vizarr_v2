@@ -13,18 +13,30 @@ import {
   Tooltip,
   Typography,
 } from "@mui/material";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
+import { CARD_GAP, TOOLBAR_WIDTH } from "../shared";
 import MeasureRow from "./MeasureRow";
 import type { Color, DrawnLine } from "./line";
-import { viewOfLine } from "./navigate";
-import { formatPixelSize } from "./pixels";
+import { scrollToShow, viewOfLine } from "./navigate";
+import { type PixelSize, formatPixelSize } from "./pixels";
 import type { LineTool } from "./useLineTool";
 
 export interface MeasurePanelProps {
   tool: LineTool;
   /** The viewer's state, to go to a line: its view, Z and T, and the panel's width. */
   viewerInfo: ViewerInfo;
+}
+
+/** Where the pixel size in the card's header comes from. */
+function pixelSizeNote(size: PixelSize | null): string {
+  if (!size) {
+    return "The pixel size is not known, so lengths are in pixels";
+  }
+
+  return size.magnification
+    ? `Worked out from the ${size.magnification}x magnification`
+    : "The pixel size the file gives";
 }
 
 /**
@@ -35,9 +47,21 @@ export default function MeasurePanel({ tool, viewerInfo }: MeasurePanelProps) {
   const [minimized, setMinimized] = useState(false);
   const [confirmingClear, setConfirmingClear] = useState(false);
   const { lines, pixelSize, selectedId } = tool;
-  if (!pixelSize) {
-    return null;
-  }
+  const listRef = useRef<HTMLDivElement | null>(null);
+
+  // Keeps the open row in sight. A new line's row opens at the bottom of the list, out of
+  // sight once the list scrolls.
+  useEffect(() => {
+    const list = listRef.current;
+    const row = list?.querySelector(`[data-line-id="${selectedId}"]`);
+    if (minimized || !list || !row) {
+      return;
+    }
+
+    const listTop = list.getBoundingClientRect().top;
+    const { top, bottom } = row.getBoundingClientRect();
+    list.scrollTop += scrollToShow(top - listTop, bottom - listTop, list.clientHeight);
+  }, [selectedId, minimized]);
 
   const channelColors = new Map<string, Color>(
     viewerInfo.pixelSource?.channels.map((channel) => [channel.name, channel.color]),
@@ -62,8 +86,12 @@ export default function MeasurePanel({ tool, viewerInfo }: MeasurePanelProps) {
   return (
     <Box
       sx={{
+        position: "absolute",
+        zIndex: 1,
+        top: CARD_GAP,
+        left: viewerInfo.panelInset + TOOLBAR_WIDTH,
         width: minimized ? "auto" : 340,
-        marginLeft: "auto",
+        maxWidth: `calc(100% - ${viewerInfo.panelInset + TOOLBAR_WIDTH + CARD_GAP}px)`,
         padding: "4px 8px",
         backgroundColor: tokens.panel.background,
         border: `1px solid ${tokens.panel.border}`,
@@ -80,15 +108,9 @@ export default function MeasurePanel({ tool, viewerInfo }: MeasurePanelProps) {
         </Typography>
         <Box sx={{ flex: 1 }} />
         {!minimized && (
-          <Tooltip
-            title={
-              pixelSize.fromFile
-                ? "The pixel size the file gives"
-                : "The file gives no pixel size, so the default is used"
-            }
-          >
+          <Tooltip title={pixelSizeNote(pixelSize)}>
             <Typography variant="caption" sx={{ color: "text.secondary" }}>
-              {formatPixelSize(pixelSize)}
+              {pixelSize ? formatPixelSize(pixelSize) : "px only"}
             </Typography>
           </Tooltip>
         )}
@@ -111,7 +133,17 @@ export default function MeasurePanel({ tool, viewerInfo }: MeasurePanelProps) {
             </Typography>
           ) : (
             <>
-              <Box sx={{ overflowY: "auto", maxHeight: "50vh", py: 0.5 }}>
+              <Box
+                ref={listRef}
+                sx={{
+                  overflowY: "auto",
+                  maxHeight: "50vh",
+                  py: 0.5,
+                  "&::-webkit-scrollbar": { width: "8px" },
+                  "&::-webkit-scrollbar-thumb": { background: tokens.scrollbarThumb, borderRadius: "8px" },
+                  scrollbarColor: `${tokens.scrollbarThumb} transparent`,
+                }}
+              >
                 {lines.map((line) => (
                   <MeasureRow
                     key={line.id}
