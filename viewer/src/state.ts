@@ -798,6 +798,15 @@ function dropLayerInstances(source: WithId<SourceData>): void {
   imageLabelsIstanceFamily.remove(layerStateAtom);
 }
 
+/** Put loaded sources on screen, in place of whatever is there. */
+export const showSourcesAtom = atom(null, (_get, set, sources: WithId<SourceData>[]) => {
+  for (const source of sources) {
+    // The id may be one shown before, whose layers deck.gl has already finalized.
+    dropLayerInstances(source);
+  }
+  set(sourceInfoAtom, sources);
+});
+
 export const layerAtoms = atom((get) => {
   const layerAtoms = [];
   for (const sourceAtom of get(sourceInfoAtomAtoms)) {
