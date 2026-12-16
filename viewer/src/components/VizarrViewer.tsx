@@ -34,6 +34,7 @@ import {
   setLabelColorsAtom,
   setTSliceAtom,
   setZSliceAtom,
+  showSourcesAtom,
   showsSingleImageAtom,
   showsTimeSeriesAtom,
   sourceErrorAtom,
@@ -344,7 +345,7 @@ function VizarrViewerComponent({
 
   const beginLoad = useSetAtom(beginLoadAtom);
   const endLoad = useSetAtom(endLoadAtom);
-  const setSourceInfo = useSetAtom(sourceInfoAtom);
+  const showSources = useSetAtom(showSourcesAtom);
   const setViewStateAtom = useSetAtom(viewStateAtom);
   const sourceError = useAtomValue(sourceErrorAtom);
   const redirectObj = useAtomValue(redirectObjAtom);
@@ -449,7 +450,7 @@ function VizarrViewerComponent({
           stableTrail.length > 0 && loaded.length === 1
             ? [{ ...loaded[0], history: stableTrail.map(decodeNavigationStep) }]
             : loaded;
-        setSourceInfo(withTrail);
+        showSources(withTrail);
       })
       .catch((err: unknown) => {
         if (cancelled) {
@@ -465,7 +466,7 @@ function VizarrViewerComponent({
     return () => {
       cancelled = true;
     };
-  }, [stableSources, stableLabels, stableTrail, setSourceInfo, setSourceError, addSourceWarning, beginLoad, endLoad]);
+  }, [stableSources, stableLabels, stableTrail, showSources, setSourceError, addSourceWarning, beginLoad, endLoad]);
 
   // Recolouring is applied to the loaded layer state, so it must also run once the
   // sources themselves arrive (colours can be selected before the image has loaded).

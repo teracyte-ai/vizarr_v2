@@ -10,6 +10,7 @@ import * as React from "react";
 
 import "@biongff/anndata-zarr/dist/anndata-zarr.css";
 import { MeasurePanel, PixelReadout, useHoverReadout, useLineTool, usePixelSize } from "./measure";
+import { createMoveDetector } from "./navigation";
 
 const log = createLogger("vizarr:app");
 
@@ -161,13 +162,20 @@ export default function App() {
 
   // The viewer navigates itself when a plate is drilled into; this is how the app hears
   // about it. Only meaningful for a single source, which is what a drill-down produces.
+  // The effect also runs when the app's own source changes, as `Back` does, while the viewer
+  // still reports the image being left. Only a new report is followed, or `Back` would be
+  // undone. Reports are recorded with several sources too, so the last one is always known.
+  const [hasMoved] = React.useState(createMoveDetector);
   const navigatedTo = viewerInfo?.sourceUrl;
   const navigatedTrail = viewerInfo?.trail;
   React.useEffect(() => {
-    if (navigatedTo && sources.length <= 1) {
+    if (!navigatedTo || !hasMoved(navigatedTo, navigatedTrail ?? [])) {
+      return;
+    }
+    if (sources.length <= 1) {
       handleSourceChange(navigatedTo, navigatedTrail ?? []);
     }
-  }, [navigatedTo, navigatedTrail, sources.length, handleSourceChange]);
+  }, [navigatedTo, navigatedTrail, sources.length, handleSourceChange, hasMoved]);
 
   // ---- ROI state (lifted to app level) ----
   const [roiDrawState, setRoiDrawState] = React.useState<RoiDrawState>(null);
