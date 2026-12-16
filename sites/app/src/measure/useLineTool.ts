@@ -2,7 +2,7 @@ import type { PixelSourceInfo, PluginPointer } from "@biongff/vizarr";
 import type { Layer } from "deck.gl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { clampToImage, imagePointLocator, imageSize, isOnImage } from "../shared";
+import { clampToImage, fieldOf, imagePointLocator, imageSize, isOnImage } from "../shared";
 import {
   type DrawnLine,
   type Segment,
@@ -46,11 +46,6 @@ interface Draft {
   segment: Segment;
   /** Where the drag began on the canvas, to tell a drag from a click. */
   startScreen: [number, number];
-}
-
-/** The part of a source URL that names the image, without the query a new SAS token changes. */
-function fieldOf(sourceUrl: string | null): string | null {
-  return sourceUrl === null ? null : sourceUrl.split("?")[0];
 }
 
 /**
