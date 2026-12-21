@@ -419,26 +419,30 @@ function createColorTexture(options: {
   return { data, width, height };
 }
 
+/**
+ * The colors a label layer is drawn with when it has no color table of its own. A label
+ * value is drawn as `DEFAULT_LABEL_COLORS[value % 15]`. Red, green, and blue, 0 to 255.
+ */
 // From Vitessce https://github.com/vitessce/vitessce/blob/03c6d5d843640982e984a0e309f1ba1807085128/packages/utils/other-utils/src/components.ts#L50-L67
-const DEFAULT_COLOR_TEXTURE = Uint8Array.from(
-  [
-    [0, 73, 73],
-    [0, 146, 146],
-    [255, 109, 182],
-    [255, 182, 219],
-    [73, 0, 146],
-    [0, 109, 219],
-    [182, 109, 255],
-    [109, 182, 255],
-    [182, 219, 255],
-    [146, 0, 0],
-    [146, 72, 0],
-    [219, 109, 0],
-    [36, 255, 36],
-    [255, 255, 109],
-    [255, 255, 255],
-  ].flatMap((color) => [...color, 255]),
-);
+export const DEFAULT_LABEL_COLORS: ReadonlyArray<readonly [r: number, g: number, b: number]> = [
+  [0, 73, 73],
+  [0, 146, 146],
+  [255, 109, 182],
+  [255, 182, 219],
+  [73, 0, 146],
+  [0, 109, 219],
+  [182, 109, 255],
+  [109, 182, 255],
+  [182, 219, 255],
+  [146, 0, 0],
+  [146, 72, 0],
+  [219, 109, 0],
+  [36, 255, 36],
+  [255, 255, 109],
+  [255, 255, 255],
+];
+
+const DEFAULT_COLOR_TEXTURE = Uint8Array.from(DEFAULT_LABEL_COLORS.flatMap((color) => [...color, 255]));
 
 function typedArrayConstructorName(arr: zarr.TypedArray<LabelDataType>) {
   const ArrayType = arr.constructor as zarr.TypedArrayConstructor<LabelDataType>;

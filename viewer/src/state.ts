@@ -450,6 +450,49 @@ export interface PixelSourceInfo {
   channels: PixelSourceChannel[];
   /** The image's opacity, from 0 to 1, as the panel's slider sets it. */
   opacity: number;
+  /**
+   * The image's label layers, in the order they are drawn over it, hidden ones included.
+   * Empty when the image has none, when it has a single resolution level (the viewer
+   * loads no labels for those), or when every channel has been removed, since a label is
+   * read at the Z and T of the image's first channel.
+   */
+  labels: PixelSourceLabel[];
+}
+
+/**
+ * One label layer of the image on screen, as the panel lists it.
+ *
+ * The viewer draws a label layer over the image, while the image is on, like this:
+ * - A value of 0 or below is transparent.
+ * - Any other value is drawn at the layer's `opacity`, in the red, green and blue of its
+ *   entry in `colors`. The entry's alpha is ignored. A value with no entry is black, up
+ *   to the largest value in the table. A larger one wraps around to another entry's color.
+ * - With no `colors`, a value is drawn as `DEFAULT_LABEL_COLORS[value % 15]`. The viewer
+ *   also falls back to that palette when a table is too large for the GPU to hold.
+ * - Values reach the GPU as 32-bit floats, so above 16,777,216 neighboring values can
+ *   share a color.
+ */
+export interface PixelSourceLabel {
+  /** The label layer's name from the file, as the panel shows it. */
+  name: string;
+  /** The label's own resolution levels, full resolution first. */
+  levels: ZarrPixelSource[];
+  /** Maps the label's full resolution pixel position to world coordinates. */
+  modelMatrix: Matrix4;
+  /** The label array's axis names in order, which may be fewer than the image's. */
+  axisLabels: string[];
+  /**
+   * An index for every axis of the label array, at the image's current Z and T. An axis
+   * the label has only one of is always 0. Pass it as the `selection` of a level's
+   * `getTile` or `getRaster`.
+   */
+  selection: number[];
+  /** Whether the panel has the label turned on. */
+  visible: boolean;
+  /** The label's opacity, from 0 to 1, as the panel's slider sets it. */
+  opacity: number;
+  /** The color of each label value, or undefined where the default palette applies. */
+  colors?: ReadonlyArray<OmeColor>;
 }
 
 /**
@@ -457,8 +500,9 @@ export interface PixelSourceInfo {
  * cells are separate images with no single set of pixels to read.
  */
 export function describePixelSource(
-  source: Pick<SourceData, "loader" | "loaders" | "model_matrix" | "axis_labels" | "channel_axis" | "names">,
+  source: Pick<SourceData, "loader" | "loaders" | "model_matrix" | "axis_labels" | "channel_axis" | "names" | "labels">,
   layerProps: Pick<BaseLayerProps, "selections" | "colors" | "channelsVisible" | "contrastLimits" | "opacity">,
+  labels: LayerState["labels"] = [],
 ): PixelSourceInfo | null {
   if (source.loaders) {
     return null;
@@ -483,7 +527,30 @@ export function describePixelSource(
       };
     }),
     opacity: layerProps.opacity,
+    labels: describeLabels(source, layerProps.selections[0], labels),
   };
+}
+
+function describeLabels(
+  source: Pick<SourceData, "labels">,
+  imageSelection: number[] | undefined,
+  labels: NonNullable<LayerState["labels"]>,
+): PixelSourceLabel[] {
+  if (!imageSelection) {
+    return [];
+  }
+
+  return labels.map((label, index) => ({
+    name: source.labels?.[index]?.name ?? `labels_${index}`,
+    levels: label.layerProps.loader,
+    modelMatrix: label.layerProps.modelMatrix,
+    axisLabels: label.layerProps.loader[0].labels,
+    // The same selection the label layer is drawn with.
+    selection: label.transformSourceSelection(imageSelection),
+    visible: label.on,
+    opacity: label.layerProps.opacity,
+    colors: label.layerProps.colors,
+  }));
 }
 
 /** The first source's pixels, or null while a grid or nothing is on screen. */
@@ -493,7 +560,8 @@ export const currentPixelSourceAtom = atom((get) => {
     return null;
   }
 
-  return describePixelSource(sources[0], get(layerFamilyAtom(sources[0])).layerProps);
+  const { layerProps, labels } = get(layerFamilyAtom(sources[0]));
+  return describePixelSource(sources[0], layerProps, labels);
 });
 
 export const addImageAtom = atom(null, async (get, set, config: ImageLayerConfig) => {
