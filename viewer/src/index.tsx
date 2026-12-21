@@ -8,6 +8,7 @@ export { createViewer } from "./api";
 export type { VizarrViewer, Events } from "./api";
 
 export type { OmeColor } from "./layers/label-layer";
+export { DEFAULT_LABEL_COLORS } from "./layers/label-layer";
 
 export type {
   ViewState,
@@ -19,6 +20,7 @@ export type {
   PluginPointer,
   PixelSourceInfo,
   PixelSourceChannel,
+  PixelSourceLabel,
 } from "./state";
 
 export type { ZarrPixelSource } from "./ZarrPixelSource";
