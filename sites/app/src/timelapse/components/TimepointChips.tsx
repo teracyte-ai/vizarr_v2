@@ -1,6 +1,6 @@
 import { tokens } from "@biongff/vizarr";
 import { Box, Chip } from "@mui/material";
-import type { ReactElement } from "react";
+import { type ReactElement, memo } from "react";
 
 export interface TimepointChipsProps {
   timepoints: ReadonlyArray<number>;
@@ -9,7 +9,7 @@ export interface TimepointChipsProps {
 }
 
 /** One chip per timepoint, filled when it is chosen. Clicking one adds or removes it. */
-export default function TimepointChips({ timepoints, chosen, onToggle }: TimepointChipsProps): ReactElement {
+function TimepointChips({ timepoints, chosen, onToggle }: TimepointChipsProps): ReactElement {
   const picked = new Set(chosen);
 
   return (
@@ -42,3 +42,6 @@ export default function TimepointChips({ timepoints, chosen, onToggle }: Timepoi
     </Box>
   );
 }
+
+/** Memoized, as the card renders again on every move of a drag, and an image can have hundreds of timepoints. */
+export default memo(TimepointChips);

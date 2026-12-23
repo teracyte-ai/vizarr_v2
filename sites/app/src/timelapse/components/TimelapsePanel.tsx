@@ -5,34 +5,31 @@ import { type ReactElement, useState } from "react";
 import { CARD_GAP, TOOLBAR_WIDTH } from "../../shared";
 import type { BoxTool } from "../hooks/useBoxTool";
 import { useTimepointChoice } from "../hooks/useTimepointChoice";
-import { MIN_FRAMES } from "../missing";
 import { DEFAULT_FPS, FPS_OPTIONS, timepointCount, videoSeconds } from "../timepoints";
+import CreateVideo from "./CreateVideo";
 import TimepointChips from "./TimepointChips";
 
 export interface TimelapsePanelProps {
   tool: BoxTool;
-  /** The viewer's state: The image, and the panel's width. */
+  /** The viewer's state: The image, how it is shown, and the panel's width. */
   viewerInfo: ViewerInfo;
 }
 
-/** What the video will be, or what is still missing before it can be made. */
+/** What the video will be. */
 function summary(frames: number, fps: number): string {
-  if (frames < MIN_FRAMES) {
-    return `Choose at least ${MIN_FRAMES} timepoints.`;
-  }
-
-  return `${frames} frames, ${videoSeconds(frames, fps).toFixed(1)}s long`;
+  return `${frames} ${frames === 1 ? "frame" : "frames"}, ${videoSeconds(frames, fps).toFixed(1)}s long`;
 }
 
 /**
- * The time-lapse card: How to draw the area, the timepoints to use and the speed.
+ * The time-lapse card: How to draw the area, the timepoints to use, the speed, and the button that
+ * makes the video.
  * It sits beside the toolbar. Minimized it keeps only its header.
  */
 export default function TimelapsePanel({ tool, viewerInfo }: TimelapsePanelProps): ReactElement {
   const [minimized, setMinimized] = useState(false);
   const [fps, setFps] = useState(DEFAULT_FPS);
-  const { pixelSource, panelInset } = viewerInfo;
-  const choice = useTimepointChoice(pixelSource ? timepointCount(pixelSource) : 1, viewerInfo.sourceUrl);
+  const { pixelSource, sourceUrl, panelInset } = viewerInfo;
+  const choice = useTimepointChoice(pixelSource ? timepointCount(pixelSource) : 1, sourceUrl);
 
   return (
     <Box
@@ -117,6 +114,16 @@ export default function TimelapsePanel({ tool, viewerInfo }: TimelapsePanelProps
               {summary(choice.chosen.length, fps)}
             </Typography>
           </Box>
+          <Divider />
+          {pixelSource && (
+            <CreateVideo
+              pixelSource={pixelSource}
+              sourceUrl={sourceUrl}
+              box={tool.box}
+              timepoints={choice.chosen}
+              fps={fps}
+            />
+          )}
         </>
       )}
     </Box>

@@ -11,6 +11,8 @@ export interface MemoryZarrOptions {
   missing?: number[][];
   /** Chunks whose reads fail, the way a refused request does. */
   failing?: number[][];
+  /** The value every pixel of a chunk holds, given the chunk's indices. 0 when left out. */
+  fill?: (coords: number[]) => number;
   /** How long each request takes, in milliseconds. */
   delay?: number;
 }
@@ -21,7 +23,7 @@ export interface LoggedRequest {
 }
 
 /**
- * A zarr v2 array of bytes held in memory, all zeros, which answers like a server would:
+ * A zarr v2 array of bytes held in memory, each chunk of one value, which answers like a server would:
  * `undefined` for a chunk it does not have, and an error for one that fails. It logs every
  * request, and counts how many ran at once.
  */
@@ -32,12 +34,12 @@ export class MemoryZarr implements RangeReadable {
   private inFlight = 0;
   private readonly metadata: Uint8Array;
   private readonly chunkBytes: number;
-  private readonly present = new Set<string>();
+  private readonly present = new Map<string, number>();
   private readonly failing: Set<string>;
   private readonly delay: number;
 
   constructor(options: MemoryZarrOptions) {
-    const { shape, chunks, separator = ".", missing = [], failing = [], delay = 0 } = options;
+    const { shape, chunks, separator = ".", missing = [], failing = [], fill = () => 0, delay = 0 } = options;
     const keyOf = (coords: number[]): string => `/${coords.join(separator)}`;
     this.metadata = new TextEncoder().encode(
       JSON.stringify({
@@ -64,7 +66,7 @@ export class MemoryZarr implements RangeReadable {
     );
     for (const coords of everyChunk) {
       if (!absent.has(keyOf(coords))) {
-        this.present.add(keyOf(coords));
+        this.present.set(keyOf(coords), fill(coords));
       }
     }
   }
@@ -105,7 +107,9 @@ export class MemoryZarr implements RangeReadable {
       throw new Error("Unexpected response status 403");
     }
 
-    return this.present.has(key) ? new Uint8Array(this.chunkBytes) : undefined;
+    const value = this.present.get(key);
+
+    return value === undefined ? undefined : new Uint8Array(this.chunkBytes).fill(value);
   }
 
   private wait(signal: AbortSignal | null | undefined): Promise<void> {
