@@ -11,6 +11,8 @@ export interface MemoryZarrOptions {
   missing?: number[][];
   /** Chunks whose reads fail, the way a refused request does. */
   failing?: number[][];
+  /** How many times each of those fails before it answers. Always when left out. */
+  failures?: number;
   /** The value every pixel of a chunk holds, given the chunk's indices. 0 when left out. */
   fill?: (coords: number[]) => number;
   /** How long each request takes, in milliseconds. */
@@ -35,11 +37,12 @@ export class MemoryZarr implements RangeReadable {
   private readonly metadata: Uint8Array;
   private readonly chunkBytes: number;
   private readonly present = new Map<string, number>();
-  private readonly failing: Set<string>;
+  private readonly failuresLeft: Map<string, number>;
   private readonly delay: number;
 
   constructor(options: MemoryZarrOptions) {
-    const { shape, chunks, separator = ".", missing = [], failing = [], fill = () => 0, delay = 0 } = options;
+    const { shape, chunks, separator = ".", missing = [], fill = () => 0, delay = 0 } = options;
+    const { failing = [], failures = Number.POSITIVE_INFINITY } = options;
     const keyOf = (coords: number[]): string => `/${coords.join(separator)}`;
     this.metadata = new TextEncoder().encode(
       JSON.stringify({
@@ -55,7 +58,7 @@ export class MemoryZarr implements RangeReadable {
       }),
     );
     this.chunkBytes = chunks.reduce((product, size) => product * size, 1);
-    this.failing = new Set(failing.map(keyOf));
+    this.failuresLeft = new Map(failing.map((coords) => [keyOf(coords), failures]));
     this.delay = delay;
 
     const absent = new Set(missing.map(keyOf));
@@ -103,7 +106,9 @@ export class MemoryZarr implements RangeReadable {
     if (key === "/.zarray") {
       return this.metadata;
     }
-    if (this.failing.has(key)) {
+    const failuresLeft = this.failuresLeft.get(key) ?? 0;
+    if (failuresLeft > 0) {
+      this.failuresLeft.set(key, failuresLeft - 1);
       throw new Error("Unexpected response status 403");
     }
 

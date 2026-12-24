@@ -3,6 +3,9 @@ import * as zarr from "zarrita";
 /** Requests a time-lapse keeps running at once, so that it leaves the viewer room on the network. */
 export const MAX_REQUESTS = 6;
 
+/** How long to wait before asking again after each failure, in milliseconds. One more failure is final. */
+export const RETRY_PAUSES: ReadonlyArray<number> = [2000, 8000];
+
 /** A store that can read part of a file, as asking whether a piece exists needs. */
 export interface RangeReadable {
   get(key: zarr.AbsolutePath, options?: RequestInit): Promise<Uint8Array | undefined>;
@@ -71,5 +74,51 @@ export function limitRequests(store: RangeReadable, maxInFlight: number): RangeR
   return {
     get: (key, options) => run(options?.signal, () => store.get(key, options)),
     getRange: (key, range, options) => run(options?.signal, () => store.getRange(key, range, options)),
+  };
+}
+
+/** Waits, unless the signal aborts first, which rejects at once with its reason. */
+function pause(milliseconds: number, signal: AbortSignal | null | undefined): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
+    const stop = (): void => {
+      clearTimeout(timer);
+      reject(signal?.reason);
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", stop);
+      resolve();
+    }, milliseconds);
+    signal?.addEventListener("abort", stop, { once: true });
+  });
+}
+
+/**
+ * The store, asking again when a request fails, after each of `RETRY_PAUSES`. A file that is not
+ * there is an answer, not a failure. The signal is for requests that bring none of their own, as
+ * zarrita's do when it opens an array. Once a request's signal has aborted, it is not sent again.
+ */
+export function retrying(store: RangeReadable, signal?: AbortSignal): RangeReadable {
+  const run = async <T>(
+    options: RequestInit | undefined,
+    request: (options: RequestInit) => Promise<T>,
+  ): Promise<T> => {
+    const init: RequestInit = { signal, ...options };
+    for (const milliseconds of RETRY_PAUSES) {
+      try {
+        return await request(init);
+      } catch (error) {
+        if (init.signal?.aborted) {
+          throw error;
+        }
+        await pause(milliseconds, init.signal);
+      }
+    }
+
+    return request(init);
+  };
+
+  return {
+    get: (key, options) => run(options, (init) => store.get(key, init)),
+    getRange: (key, range, options) => run(options, (init) => store.getRange(key, range, init)),
   };
 }

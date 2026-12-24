@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { limitRequests } from "../../src/timelapse/stores";
+import { limitRequests, retrying } from "../../src/timelapse/stores";
 import { MemoryZarr } from "./memory-zarr";
 
 const FIRST_BYTE = { offset: 0, length: 1 };
@@ -51,5 +51,104 @@ describe("limitRequests", () => {
 
     await expect(limited.get("/0")).rejects.toThrow("403");
     expect(await limited.get("/1")).toHaveLength(1);
+  });
+});
+
+describe("retrying", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** A one-byte file at /0, which fails the given number of times before it answers. Always when left out. */
+  function failingStore(failures?: number): MemoryZarr {
+    return new MemoryZarr({ shape: [1], chunks: [1], failing: [[0]], failures });
+  }
+
+  it("asks again 2 seconds after a failure", async () => {
+    const store = failingStore(1);
+    const reading = retrying(store).get("/0");
+
+    await vi.advanceTimersByTimeAsync(1999);
+    expect(store.requests).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(store.requests).toHaveLength(2);
+    expect(await reading).toHaveLength(1);
+  });
+
+  it("asks a last time 8 seconds after a second failure", async () => {
+    const store = failingStore(2);
+    const reading = retrying(store).get("/0");
+
+    await vi.advanceTimersByTimeAsync(2000 + 7999);
+    expect(store.requests).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(store.requests).toHaveLength(3);
+    expect(await reading).toHaveLength(1);
+  });
+
+  it("gives up with the store's error after three attempts", async () => {
+    const store = failingStore();
+    const refused = expect(retrying(store).get("/0")).rejects.toThrow("403");
+
+    await vi.runAllTimersAsync();
+    await refused;
+    expect(store.requests).toHaveLength(3);
+  });
+
+  it("does not ask again for a file that is not there", async () => {
+    const store = new MemoryZarr({ shape: [1], chunks: [1], missing: [[0]] });
+
+    expect(await retrying(store).get("/0")).toBeUndefined();
+    expect(store.requests).toHaveLength(1);
+  });
+
+  it("asks for the same range again", async () => {
+    const store = failingStore(1);
+    const reading = retrying(store).getRange("/0", FIRST_BYTE);
+
+    await vi.runAllTimersAsync();
+    expect(await reading).toHaveLength(1);
+    expect(store.requests).toEqual(Array(2).fill({ key: "/0", range: FIRST_BYTE }));
+  });
+
+  it("stops waiting when the request's own signal aborts, even if the store has one too", async () => {
+    const store = failingStore();
+    const controller = new AbortController();
+    const retried = retrying(store, new AbortController().signal);
+    const stopped = expect(retried.get("/0", { signal: controller.signal })).rejects.toThrow("canceled");
+
+    await vi.advanceTimersByTimeAsync(1000);
+    controller.abort(new Error("canceled"));
+    await stopped;
+    // Nothing is left to wake up later.
+    expect(vi.getTimerCount()).toBe(0);
+    expect(store.requests).toHaveLength(1);
+  });
+
+  it("stops waiting when the store's signal aborts, for a request without one", async () => {
+    const store = failingStore();
+    const controller = new AbortController();
+    const stopped = expect(retrying(store, controller.signal).get("/0")).rejects.toThrow("canceled");
+
+    await vi.advanceTimersByTimeAsync(1000);
+    controller.abort(new Error("canceled"));
+    await stopped;
+    expect(vi.getTimerCount()).toBe(0);
+    expect(store.requests).toHaveLength(1);
+  });
+
+  it("does not ask again when the request itself is aborted", async () => {
+    const store = new MemoryZarr({ shape: [1], chunks: [1], delay: 10 });
+    const controller = new AbortController();
+    const stopped = expect(retrying(store).get("/0", { signal: controller.signal })).rejects.toThrow("canceled");
+
+    controller.abort(new Error("canceled"));
+    await stopped;
+    expect(vi.getTimerCount()).toBe(0);
+    expect(store.requests).toHaveLength(1);
   });
 });
