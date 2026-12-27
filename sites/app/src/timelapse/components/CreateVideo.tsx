@@ -1,10 +1,11 @@
-import type { PixelSourceInfo } from "@biongff/vizarr";
+import { DEFAULT_LABEL_COLORS, type PixelSourceInfo } from "@biongff/vizarr";
 import { Box, Button, Typography } from "@mui/material";
 import { type ReactElement, useState } from "react";
 import type { Box as Area } from "../box";
 import { type LaunchOutcome, launchJob } from "../handoff";
 import { useEncoderSupport } from "../hooks/useEncoderSupport";
 import { buildJob, jobProblem } from "../job";
+import type { LabelColor } from "../labels";
 
 const MESSAGES: Record<LaunchOutcome, string> = {
   received: "The video is being made in another tab.",
@@ -12,6 +13,11 @@ const MESSAGES: Record<LaunchOutcome, string> = {
   "no-answer": "The new tab did not answer. Close it, then try again.",
 };
 
+/** The viewer's colors for the labels without their own. In the job, as the new tab does not load the viewer. */
+const PALETTE: ReadonlyArray<LabelColor> = DEFAULT_LABEL_COLORS.map(([r, g, b], labelValue) => ({
+  labelValue,
+  rgba: [r, g, b, 255],
+}));
 const NO_ENCODER = "This browser can't make this video. Try another browser.";
 
 export interface CreateVideoProps {
@@ -44,7 +50,7 @@ export default function CreateVideo({
 }: CreateVideoProps): ReactElement {
   const [launch, setLaunch] = useState<Launch | null>(null);
   const problem = missingProblem ?? jobProblem(pixelSource, box, timepoints);
-  const job = box && !problem ? buildJob(pixelSource, sourceUrl, { box, timepoints, fps }) : null;
+  const job = box && !problem ? buildJob(pixelSource, sourceUrl, { box, timepoints, fps }, PALETTE) : null;
   // Until the browser has answered, the button works. The tab asks again before it starts.
   const refused = useEncoderSupport(job) === false;
 

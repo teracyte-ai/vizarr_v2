@@ -37,7 +37,7 @@ export function useJobRun(job: TimelapseJob): JobRun {
       try {
         const sink = await createMp4Sink(job);
         const result = await runJob(job, {
-          store: new zarr.FetchStore(job.levelUrl),
+          open: (url) => new zarr.FetchStore(url),
           sink,
           signal,
           onProgress: (progress) => report({ phase: "running", ...progress }),

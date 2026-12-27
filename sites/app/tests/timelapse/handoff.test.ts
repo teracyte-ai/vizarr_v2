@@ -16,6 +16,7 @@ const JOB: TimelapseJob = {
   height: 4,
   channels: [{ selection: [0, 0, 0], color: [255, 255, 255], contrastLimits: [0, 255] }],
   opacity: 1,
+  labels: [],
   fps: 5,
   bitrate: 100,
   fileName: "image_t0-1.mp4",
