@@ -1,7 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { type MissingCheckRequest, chunkCoordsForBox, findMissingTimepoints } from "../../src/timelapse/chunk-check";
-import { MAX_REQUESTS } from "../../src/timelapse/stores";
+import { MAX_REQUESTS, RETRY_PAUSES } from "../../src/timelapse/stores";
 import { MemoryZarr, type MemoryZarrOptions } from "./memory-zarr";
 
 const AXES = ["t", "c", "z", "y", "x"];
@@ -38,6 +38,10 @@ function wholeTimepoint(t: number): number[][] {
 function chunkRequests(store: MemoryZarr): MemoryZarr["requests"] {
   return store.requests.filter(({ key }) => !key.startsWith("/.") && key !== "/zarr.json");
 }
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 describe("chunkCoordsForBox", () => {
   it("finds the one chunk a small box sits in", () => {
@@ -143,10 +147,71 @@ describe("findMissingTimepoints", () => {
     expect(chunkRequests(store)[0].key).toBe("/0/0/0/0/0");
   });
 
-  it("fails when a read is refused, rather than count it missing", async () => {
-    const store = memoryZarr({ failing: [[1, 0, 0, 0, 0]] });
+  it("asks again for a piece that fails, and goes by the answer", async () => {
+    vi.useFakeTimers();
+    const store = memoryZarr({ failing: [[1, 0, 0, 0, 0]], failures: 2, missing: wholeTimepoint(3) });
+    const found = check(store);
 
-    await expect(check(store)).rejects.toThrow("Unexpected response status 403");
+    await vi.runAllTimersAsync();
+    expect(await found).toEqual(new Set([3]));
+  });
+
+  it("fails when a read keeps being refused, rather than count it missing", async () => {
+    vi.useFakeTimers();
+    const store = memoryZarr({ failing: [[1, 0, 0, 0, 0]] });
+    const refused = expect(check(store)).rejects.toThrow("Unexpected response status 403");
+
+    await vi.runAllTimersAsync();
+    await refused;
+    expect(store.requests.filter(({ key }) => key === "/1.0.0.0.0")).toHaveLength(1 + RETRY_PAUSES.length);
+  });
+
+  it("gives up on an image it is refused without asking for every piece", async () => {
+    vi.useFakeTimers();
+    const shape = [200, 1, 1, 32, 32];
+    const timepoints = Array.from({ length: 200 }, (_, t) => t);
+    const store = memoryZarr({ shape, failing: timepoints.map((t) => [t, 0, 0, 0, 0]) });
+    const refused = expect(check(store, { selections: [[0, 0, 0, 0, 0]], timepoints })).rejects.toThrow("403");
+
+    await vi.runAllTimersAsync();
+    await refused;
+    expect(new Set(chunkRequests(store).map(({ key }) => key)).size).toBeLessThan(100);
+  });
+
+  it("asks once for a missing piece", async () => {
+    const store = memoryZarr({ missing: [[3, 0, 0, 0, 0]] });
+    await check(store);
+
+    expect(store.requests.filter(({ key }) => key === "/3.0.0.0.0")).toHaveLength(1);
+  });
+
+  it("goes on checking others while failed pieces wait to be tried again", async () => {
+    vi.useFakeTimers();
+    // Every piece of the first timepoint, more than enough to fill every place if each kept its own.
+    const store = memoryZarr({ failing: wholeTimepoint(0), failures: 1 });
+    const found = check(store);
+
+    await vi.advanceTimersByTimeAsync(0);
+    expect(chunkRequests(store)).toHaveLength(5 * 3 * 4);
+    await vi.runAllTimersAsync();
+    expect(await found).toEqual(new Set());
+  });
+
+  it("stops at once when aborted while it waits to open the image again", async () => {
+    vi.useFakeTimers();
+    const get = vi.fn(() => Promise.reject(new Error("Failed to fetch")));
+    const controller = new AbortController();
+    const request = { box: WHOLE_IMAGE, selections: ALL_CHANNELS, axisLabels: AXES, timepoints: EVERY_TIMEPOINT };
+    const found = findMissingTimepoints({ get, getRange: get }, { ...request, signal: controller.signal });
+    const stopped = expect(found).rejects.toThrow(/abort/i);
+
+    await vi.advanceTimersByTimeAsync(1000);
+    const sent = get.mock.calls.length;
+    expect(sent).toBeGreaterThan(0);
+    controller.abort();
+    await stopped;
+    expect(vi.getTimerCount()).toBe(0);
+    expect(get).toHaveBeenCalledTimes(sent);
   });
 
   it("keeps no more than the limit of requests running at once", async () => {
