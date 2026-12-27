@@ -97,23 +97,32 @@ describe("missingProblem", () => {
   const judge = (count: number, missing: number[]) => judgeMissing(allTimepoints(count), new Set(missing));
 
   it("finds none when enough timepoints have an image, or when there is nothing to check", () => {
-    expect(missingProblem("done", judge(20, [3, 7, 8, 15]))).toBeNull();
-    expect(missingProblem("idle", judge(20, []))).toBeNull();
+    expect(missingProblem("done", judge(20, [3, 7, 8, 15]), null)).toBeNull();
+    expect(missingProblem("idle", judge(20, []), null)).toBeNull();
   });
 
   it("holds the video back until the check has an answer", () => {
-    expect(missingProblem("checking", judge(20, []))).toMatch(/Checking/);
-    expect(missingProblem("failed", judge(20, []))).toBe("Could not check for missing images.");
+    expect(missingProblem("checking", judge(20, []), null)).toMatch(/Checking/);
+    expect(missingProblem("failed", judge(20, []), null)).toBe("Could not check for missing images.");
+  });
+
+  it("says why the check failed, when that is known", () => {
+    expect(missingProblem("failed", judge(20, []), "refused")).toBe(
+      "Could not check for missing images. Access to this image has expired or was refused. Open the image again.",
+    );
+    expect(missingProblem("failed", judge(20, []), "unreachable")).toBe(
+      "Could not check for missing images. The image could not be reached. Check your connection.",
+    );
   });
 
   it("says so when too many timepoints have no image", () => {
-    expect(missingProblem("done", judge(20, [0, 1, 2, 3, 4, 5]))).toBe(
+    expect(missingProblem("done", judge(20, [0, 1, 2, 3, 4, 5]), null)).toBe(
       "6 of 20 timepoints have no image. Videos need at least 75% of timepoints.",
     );
   });
 
   it("says so when hardly any timepoint has an image", () => {
-    expect(missingProblem("done", judge(3, [0, 1]))).toBe("Fewer than 2 timepoints have an image.");
+    expect(missingProblem("done", judge(3, [0, 1]), null)).toBe("Fewer than 2 timepoints have an image.");
   });
 });
 

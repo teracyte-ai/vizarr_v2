@@ -4,6 +4,7 @@ import * as zarr from "zarrita";
 import { findMissingTimepoints } from "../chunk-check";
 import type { JobImage } from "../job";
 import { type CheckPlan, type CheckStatus, planCheck } from "../missing-check";
+import { ReadError, type ReadFailure } from "../stores";
 
 /** How long the image, its plane and the channels must stay the same before a check starts, in milliseconds. */
 const CHECK_DELAY = 400;
@@ -13,6 +14,7 @@ const NONE: ReadonlySet<number> = new Set();
 export interface MissingCheck {
   status: CheckStatus;
   missing: ReadonlySet<number>;
+  failure: ReadFailure | null;
   retry: () => void;
 }
 
@@ -21,6 +23,7 @@ interface Answer {
   key: string;
   attempt: number;
   missing: ReadonlySet<number> | null;
+  failure: ReadFailure | null;
 }
 
 /**
@@ -46,15 +49,17 @@ export function useMissingCheck(image: JobImage | null): MissingCheck {
 
     const run = async (): Promise<void> => {
       let missing: ReadonlySet<number> | null = null;
+      let failure: ReadFailure | null = null;
       try {
         missing = await findMissingTimepoints(new zarr.FetchStore(url), { ...request, signal });
       } catch (error) {
         if (!signal.aborted) {
           console.error("[vizarr] The check for missing images failed", error);
+          failure = error instanceof ReadError ? error.failure : null;
         }
       }
       if (!signal.aborted) {
-        setAnswer({ key, attempt, missing });
+        setAnswer({ key, attempt, missing, failure });
       }
     };
     const timer = setTimeout(run, CHECK_DELAY);
@@ -68,12 +73,17 @@ export function useMissingCheck(image: JobImage | null): MissingCheck {
   const retry = useCallback(() => setAttempt((current) => current + 1), []);
 
   if (key === null) {
-    return { status: "idle", missing: NONE, retry };
+    return { status: "idle", missing: NONE, failure: null, retry };
   }
   // An answer to an earlier check says nothing about this one.
   if (answer?.key !== key || answer.attempt !== attempt) {
-    return { status: "checking", missing: NONE, retry };
+    return { status: "checking", missing: NONE, failure: null, retry };
   }
 
-  return { status: answer.missing ? "done" : "failed", missing: answer.missing ?? NONE, retry };
+  return {
+    status: answer.missing ? "done" : "failed",
+    missing: answer.missing ?? NONE,
+    failure: answer.failure,
+    retry,
+  };
 }

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import * as zarr from "zarrita";
 
-import { limitRequests, requestLimiter, retrying } from "../../src/timelapse/stores";
+import { ReadError, limitRequests, requestLimiter, retrying } from "../../src/timelapse/stores";
 import { MemoryZarr } from "./memory-zarr";
 
 const FIRST_BYTE = { offset: 0, length: 1 };
@@ -118,6 +119,29 @@ describe("retrying", () => {
     expect(store.requests).toHaveLength(3);
   });
 
+  it("does not call it a failed read when the last attempt is aborted", async () => {
+    let attempts = 0;
+    const get = (_key: string, options?: RequestInit): Promise<Uint8Array | undefined> => {
+      attempts += 1;
+
+      return attempts < 3
+        ? Promise.reject(new TypeError("Failed to fetch"))
+        : new Promise((_, reject) => {
+            options?.signal?.addEventListener("abort", () => reject(options.signal?.reason));
+          });
+    };
+    const controller = new AbortController();
+    const canceled = new Error("canceled");
+    const stopped = expect(
+      retrying({ get, getRange: (key, _, options) => get(key, options) }, controller.signal).get("/0"),
+    ).rejects.toBe(canceled);
+
+    await vi.advanceTimersByTimeAsync(2000 + 8000);
+    expect(attempts).toBe(3);
+    controller.abort(canceled);
+    await stopped;
+  });
+
   it("does not ask again for a file that is not there", async () => {
     const store = new MemoryZarr({ shape: [1], chunks: [1], missing: [[0]] });
 
@@ -169,5 +193,57 @@ describe("retrying", () => {
     await stopped;
     expect(vi.getTimerCount()).toBe(0);
     expect(store.requests).toHaveLength(1);
+  });
+});
+
+describe("ReadError", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  /** What a read through zarrita's own store ends with, when every request gets this answer. */
+  async function lastError(answer: () => Promise<Response>): Promise<unknown> {
+    vi.stubGlobal("fetch", answer);
+    const reading = retrying(new zarr.FetchStore("https://example.com/image.zarr"))
+      .get("/0")
+      .catch((error) => error);
+    await vi.runAllTimersAsync();
+
+    return reading;
+  }
+
+  it.each([401, 403])("says that a read answered with %i was refused", async (status) => {
+    const error = await lastError(async () => new Response(null, { status }));
+
+    expect(error).toBeInstanceOf(ReadError);
+    expect(error).toMatchObject({ failure: "refused", message: expect.stringContaining(`${status}`) });
+  });
+
+  it("says that the image could not be reached when no answer comes", async () => {
+    const cause = new TypeError("Failed to fetch");
+    const error = await lastError(() => Promise.reject(cause));
+
+    expect(error).toBeInstanceOf(ReadError);
+    expect(error).toMatchObject({ failure: "unreachable", message: "Failed to fetch", cause });
+  });
+
+  it("says the same when the connection drops halfway through an answer", async () => {
+    const body = (): ReadableStream =>
+      new ReadableStream({ start: (controller) => controller.error(new TypeError("network error")) });
+    const error = await lastError(async () => new Response(body()));
+
+    expect(error).toMatchObject({ failure: "unreachable" });
+  });
+
+  it("gives no reason for any other failure, and passes on what it said", async () => {
+    const error = await lastError(async () => new Response(null, { status: 500 }));
+
+    expect(error).toBeInstanceOf(ReadError);
+    expect(error).toMatchObject({ failure: null, message: expect.stringContaining("500") });
   });
 });

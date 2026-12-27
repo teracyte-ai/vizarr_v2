@@ -139,7 +139,7 @@ export default function TimelapsePanel({ tool, viewerInfo }: TimelapsePanelProps
               box={tool.box}
               timepoints={frames}
               fps={fps}
-              missingProblem={missingProblem(check.status, verdict)}
+              missingProblem={missingProblem(check.status, verdict, check.failure)}
               onCheckAgain={check.status === "failed" ? check.retry : null}
             />
           )}

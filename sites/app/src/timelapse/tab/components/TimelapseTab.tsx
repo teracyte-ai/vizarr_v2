@@ -58,6 +58,9 @@ export default function TimelapseTab({ job }: TimelapseTabProps): ReactElement {
           <Typography variant="body2" sx={{ color: "text.secondary" }}>
             {state.done} of {state.total} timepoints, {job.fps} frames/s
           </Typography>
+          <Typography variant="body2" sx={{ color: "text.secondary" }}>
+            {state.timeLeft}
+          </Typography>
           <Box sx={{ display: "flex", alignItems: "center", gap: 2 }}>
             <Typography variant="body2" sx={{ flex: 1 }}>
               Keep this tab open until you have downloaded the video. Closing it cancels the video.
