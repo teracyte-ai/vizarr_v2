@@ -87,7 +87,7 @@ describe("buildJob", () => {
       opacity: shownOpacity(0.8, 2),
       labels: [],
       fps: 5,
-      bitrate: 8_640_000,
+      bitrate: 17_280_000,
       fileName: "plate-A-1-0_t0-4.mp4",
     });
   });
