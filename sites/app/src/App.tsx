@@ -11,6 +11,7 @@ import * as React from "react";
 import "@biongff/anndata-zarr/dist/anndata-zarr.css";
 import { MeasurePanel, PixelReadout, useHoverReadout, useLineTool, usePixelSize } from "./measure";
 import { createMoveDetector } from "./navigation";
+import { TimelapsePanel, useBoxTool } from "./timelapse";
 
 const log = createLogger("vizarr:app");
 
@@ -49,6 +50,7 @@ export default function App() {
     viewState,
     enableRoi,
     enableMeasure,
+    enableTimelapse,
     tableURLs,
   } = React.useMemo(() => {
     const { searchParams } = new URL(window.location.href);
@@ -61,6 +63,7 @@ export default function App() {
       viewState: parseViewStateFromUrl(),
       enableRoi: searchParams.get("roi") === "1",
       enableMeasure: searchParams.get("measure") !== "0",
+      enableTimelapse: searchParams.get("timelapse") !== "0",
       tableURLs: searchParams.getAll("anndata"),
     };
   }, []);
@@ -203,10 +206,16 @@ export default function App() {
   // Dragging draws a line. Lines stay on screen in every mode, until the field of view is left.
   const pixelSize = usePixelSize(viewerInfo?.pixelSource ?? null, viewerInfo?.sourceUrl ?? null);
   const lineTool = useLineTool(viewerInfo?.pixelSource ?? null, measuring, viewerInfo?.sourceUrl ?? null, pixelSize);
+  // ---- Time-lapse tool ----
+  // While the Time-lapse tool is selected, dragging draws the video's area.
+  const timelapsing = enableTimelapse && viewerInfo?.interactionMode === "timelapse";
+  const boxTool = useBoxTool(viewerInfo?.pixelSource ?? null, timelapsing, viewerInfo?.sourceUrl ?? null);
   const additionalLayers = React.useMemo(
-    () => [...(enableRoi ? layers : []), ...lineTool.layers],
-    [enableRoi, layers, lineTool.layers],
+    () => [...(enableRoi ? layers : []), ...lineTool.layers, ...boxTool.layers],
+    [enableRoi, layers, lineTool.layers, boxTool.layers],
   );
+  // The drag props go to whichever tool is on.
+  const dragTool = measuring ? lineTool : timelapsing ? boxTool : null;
   return (
     <div style={{ position: "fixed", inset: 0, backgroundColor: "black" }}>
       <ThemeProvider theme={theme}>
@@ -236,19 +245,21 @@ export default function App() {
             onViewerStateChange={setViewerInfo}
             onViewStateChange={handleViewStateChange}
             additionalLayers={additionalLayers}
-            pluginCursor={selecting ? cursor : measuring ? "crosshair" : undefined}
+            pluginCursor={selecting ? cursor : measuring || timelapsing ? "crosshair" : undefined}
             // Only intercept pointer events while the select tool is active, so panning
             // stays unaffected; saved ROI layers keep rendering either way.
             onPluginClick={selecting ? onClick : undefined}
             onPluginHover={selecting ? onHover : measuring ? onMeasureHover : undefined}
-            onPluginDragStart={measuring ? lineTool.onDragStart : undefined}
-            onPluginDrag={measuring ? lineTool.onDrag : undefined}
-            onPluginDragEnd={measuring ? lineTool.onDragEnd : undefined}
+            onPluginDragStart={dragTool?.onDragStart}
+            onPluginDrag={dragTool?.onDrag}
+            onPluginDragEnd={dragTool?.onDragEnd}
             labelColours={labelColours}
             enableSelectTool={enableRoi}
             enableMeasureTool={enableMeasure}
+            enableTimelapseTool={enableTimelapse}
           />
           {measuring && viewerInfo?.pixelSource && <MeasurePanel tool={lineTool} viewerInfo={viewerInfo} />}
+          {timelapsing && viewerInfo?.pixelSource && <TimelapsePanel tool={boxTool} viewerInfo={viewerInfo} />}
           {readout && viewerInfo?.pixelSource && (
             <PixelReadout
               readout={readout}
