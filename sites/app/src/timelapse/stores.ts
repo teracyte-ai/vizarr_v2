@@ -1,12 +1,23 @@
-import type * as zarr from "zarrita";
+import * as zarr from "zarrita";
 
 /** Requests a time-lapse keeps running at once, so that it leaves the viewer room on the network. */
-export const MAX_REQUESTS = 3;
+export const MAX_REQUESTS = 6;
 
 /** A store that can read part of a file, as asking whether a piece exists needs. */
 export interface RangeReadable {
   get(key: zarr.AbsolutePath, options?: RequestInit): Promise<Uint8Array | undefined>;
   getRange(key: zarr.AbsolutePath, range: zarr.RangeQuery, options?: RequestInit): Promise<Uint8Array | undefined>;
+}
+
+/** An array read through one of this folder's stores. */
+export type StoredArray = zarr.Array<zarr.DataType, zarr.AsyncReadable<RequestInit>>;
+
+/**
+ * Opens the array a store holds. `attrs: false` skips .zattrs, as the viewer does when it opens the
+ * same arrays. zarrita accepts it but leaves it out of its types.
+ */
+export function openArray(store: zarr.AsyncReadable<RequestInit>): Promise<StoredArray> {
+  return zarr.open(store, { kind: "array", attrs: false } as { kind: "array" });
 }
 
 /**

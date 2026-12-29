@@ -1,7 +1,7 @@
-import * as zarr from "zarrita";
+import type * as zarr from "zarrita";
 
 import type { Box } from "./box";
-import { MAX_REQUESTS, type RangeReadable, limitRequests } from "./stores";
+import { MAX_REQUESTS, type RangeReadable, limitRequests, openArray } from "./stores";
 
 /** A piece of the image that the storage does not have. Only a 404 means that. */
 export class MissingChunkError extends Error {
@@ -87,6 +87,24 @@ export function probeStore(store: RangeReadable): zarr.AsyncReadable<RequestInit
   };
 }
 
+/**
+ * A store in which a missing piece is an error, a `MissingChunkError`, where zarrita would fill
+ * it with zeros and draw it black. Metadata passes through, as zarrita asks for files that may
+ * not be there to find out the zarr version.
+ */
+export function strictStore(store: RangeReadable): zarr.AsyncReadable<RequestInit> {
+  return {
+    get: async (key, options) => {
+      const bytes = await store.get(key, options);
+      if (bytes === undefined && !isMetadata(key)) {
+        throw new MissingChunkError(key);
+      }
+
+      return bytes;
+    },
+  };
+}
+
 /** What to check: The same area at every timepoint, in every visible channel. */
 export interface MissingCheckRequest {
   /** The area, in the pixels of the level the store reads. */
@@ -120,12 +138,7 @@ export async function findMissingTimepoints(store: RangeReadable, request: Missi
   signal?.addEventListener("abort", stop, { once: true });
 
   try {
-    // `attrs: false` skips .zattrs, as the viewer does when it opens the same arrays. zarrita
-    // accepts it but leaves it out of its types.
-    const arr = await zarr.open(probeStore(limitRequests(store, MAX_REQUESTS)), {
-      kind: "array",
-      attrs: false,
-    } as { kind: "array" });
+    const arr = await openArray(probeStore(limitRequests(store, MAX_REQUESTS)));
     const checks = timepoints.flatMap((t) =>
       selections.flatMap((selection) => {
         const plane = selection.map((index, axis) => (axis === tAxis ? t : index));
