@@ -3,7 +3,7 @@ import Fade from "@mui/material/Fade";
 import type { DeckGLRef, PickingInfo } from "deck.gl";
 import { useAtomCallback } from "jotai/utils";
 import * as React from "react";
-import { layerFamilyAtom, sourceInfoAtom } from "../state";
+import { layerFamilyAtom, sourceInfoAtom, userAxisChangeAtom } from "../state";
 
 type Axis = "z" | "t";
 type AdjustArgs = {
@@ -158,6 +158,7 @@ export function useAxisNavigation(deckRef: React.RefObject<DeckGLRef>) {
         if (nextIndex === currentIndex) {
           return;
         }
+        set(userAxisChangeAtom, { axis, from: currentIndex, to: nextIndex });
 
         const nextSelections = selections.map((selection: number[]) => {
           const next = [...selection];

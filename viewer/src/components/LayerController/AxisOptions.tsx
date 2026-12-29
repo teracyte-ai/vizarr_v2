@@ -1,8 +1,10 @@
 import { MoreVert } from "@mui/icons-material";
 import { Divider, IconButton, Paper, Popover, Typography } from "@mui/material";
+import { useSetAtom } from "jotai";
 import React, { useState } from "react";
 import type { ChangeEvent, MouseEvent } from "react";
 import { useLayerState, useSourceData } from "../../hooks";
+import { userAxisChangeAtom } from "../../state";
 import { DenseInput, popoverPaperSx } from "./controls";
 
 interface Props {
@@ -13,6 +15,7 @@ interface Props {
 function AxisOptions({ axisIndex, max }: Props) {
   const [sourceData] = useSourceData();
   const [layer, setLayer] = useLayerState();
+  const reportUserChange = useSetAtom(userAxisChangeAtom);
   const [anchorEl, setAnchorEl] = useState<null | Element>(null);
 
   const handleClick = (event: MouseEvent<HTMLButtonElement>) => {
@@ -28,6 +31,9 @@ function AxisOptions({ axisIndex, max }: Props) {
     // Restrict value to valid range
     if (value < 0) value = 0;
     if (value > max) value = max;
+
+    const from = layer.layerProps.selections[0]?.[axisIndex] ?? 0;
+    reportUserChange({ axis: sourceData.axis_labels[axisIndex], from, to: value });
 
     setLayer((prev) => {
       let layerProps = { ...prev.layerProps };

@@ -22,7 +22,8 @@ function AddChannelButton() {
 
   const handleSelect = async (channelIndex: number) => {
     handleClose();
-    const channelSelection = [...source.defaults.selection];
+    // The plane on screen, which need not be the image's default one.
+    const channelSelection = [...(layer.layerProps.selections[0] ?? source.defaults.selection)];
     if (source.channel_axis != null) {
       channelSelection[source.channel_axis] = channelIndex;
     }
