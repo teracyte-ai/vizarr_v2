@@ -1,4 +1,4 @@
-import { type VideoSettings, encoderConfig } from "../encoder-config";
+import { type VideoSettings, canEncode, encoderConfig } from "../encoder-config";
 import { type Mp4Sample, writeMp4 } from "../mp4";
 import type { FrameSink } from "../run-job";
 
@@ -18,9 +18,7 @@ function copyBytes(source: AllowSharedBufferSource): Uint8Array {
 /** Encodes frames with the browser's H.264 encoder and packs them into an MP4 file, in memory. */
 export async function createMp4Sink(settings: VideoSettings): Promise<FrameSink> {
   const { width, height, fps } = settings;
-  const config = encoderConfig(settings);
-  const supported = typeof VideoEncoder !== "undefined" && (await VideoEncoder.isConfigSupported(config)).supported;
-  if (!supported) {
+  if (!(await canEncode(settings))) {
     throw new Error(`This browser can't make an H.264 video of ${width} x ${height} pixels.`);
   }
 
@@ -47,7 +45,7 @@ export async function createMp4Sink(settings: VideoSettings): Promise<FrameSink>
     },
     error: fail,
   });
-  encoder.configure(config);
+  encoder.configure(encoderConfig(settings));
 
   return {
     add: async (rgba, index) => {

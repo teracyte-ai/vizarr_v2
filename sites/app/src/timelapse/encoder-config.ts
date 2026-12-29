@@ -54,3 +54,13 @@ export function encoderConfig(settings: VideoSettings): VideoEncoderConfig {
     avc: { format: "avc" },
   };
 }
+
+/** Whether this browser can encode such a video. */
+export async function canEncode(settings: VideoSettings): Promise<boolean> {
+  if (typeof VideoEncoder === "undefined") {
+    return false;
+  }
+  const { supported } = await VideoEncoder.isConfigSupported(encoderConfig(settings));
+
+  return supported === true;
+}

@@ -1,7 +1,13 @@
 import type * as zarr from "zarrita";
 
 import type { Box } from "./box";
-import { MAX_REQUESTS, type RangeReadable, limitRequests, openArray } from "./stores";
+import { MAX_REQUESTS, type RangeReadable, limitRequests, openArray, retrying } from "./stores";
+
+/**
+ * Pieces being checked at once. Starting them all together would freeze the page when there are
+ * thousands. Far more than `MAX_REQUESTS`, as one waiting to be asked for again keeps its place.
+ */
+const MAX_CHECKS = 64;
 
 /** A piece of the image that the storage does not have. Only a 404 means that. */
 export class MissingChunkError extends Error {
@@ -120,9 +126,9 @@ export interface MissingCheckRequest {
  * The timepoints at which a piece the box needs is missing, in any of the channels.
  *
  * Only 404 counts as missing. Any other failure, such as refused access or a dropped
- * connection, rejects the whole check, so that it can never pass for a missing image. No
- * more than `MAX_REQUESTS` requests run at once, and aborting the signal drops the ones
- * still waiting.
+ * connection, is tried again, and rejects the whole check when it lasts, so that it can never
+ * pass for a missing image. No more than `MAX_REQUESTS` requests run at once, not counting
+ * those waiting to be sent again, and aborting the signal drops the ones still waiting.
  */
 export async function findMissingTimepoints(store: RangeReadable, request: MissingCheckRequest): Promise<Set<number>> {
   const { box, selections, axisLabels, timepoints, signal } = request;
@@ -138,7 +144,7 @@ export async function findMissingTimepoints(store: RangeReadable, request: Missi
   signal?.addEventListener("abort", stop, { once: true });
 
   try {
-    const arr = await openArray(probeStore(limitRequests(store, MAX_REQUESTS)));
+    const arr = await openArray(probeStore(retrying(limitRequests(store, MAX_REQUESTS), controller.signal)));
     const checks = timepoints.flatMap((t) =>
       selections.flatMap((selection) => {
         const plane = selection.map((index, axis) => (axis === tAxis ? t : index));
@@ -148,8 +154,10 @@ export async function findMissingTimepoints(store: RangeReadable, request: Missi
     );
 
     const missing = new Set<number>();
-    await Promise.all(
-      checks.map(async ({ t, coords }) => {
+    // Shared, so that each piece goes to whichever worker is free first.
+    const queue = checks.values();
+    const work = async (): Promise<void> => {
+      for (const { t, coords } of queue) {
         try {
           await arr.getChunk(coords, { signal: controller.signal });
         } catch (error) {
@@ -160,8 +168,9 @@ export async function findMissingTimepoints(store: RangeReadable, request: Missi
             throw error;
           }
         }
-      }),
-    );
+      }
+    };
+    await Promise.all(Array.from({ length: MAX_CHECKS }, work));
 
     return missing;
   } finally {

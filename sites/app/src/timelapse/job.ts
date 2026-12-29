@@ -67,6 +67,23 @@ export function jobProblem(image: JobImage, box: Box | null, timepoints: Readonl
   return sizeProblem(planOutput(box, levelSizes(image)));
 }
 
+/**
+ * A channel's selection in one of the image's levels. A level can have fewer planes than the full
+ * resolution image, whose Z the selection holds.
+ */
+export function selectionInLevel(
+  image: Pick<JobImage, "axisLabels" | "levels">,
+  selection: ReadonlyArray<number>,
+  level: number,
+): number[] {
+  const zAxis = image.axisLabels.indexOf("z");
+  const { shape } = image.levels[level];
+
+  return selection.map((index, axis) =>
+    axis === zAxis ? Math.floor((index * shape[axis]) / image.levels[0].shape[axis]) : index,
+  );
+}
+
 /** The job for the image on screen and the card's choices. Only for when `jobProblem` finds none. */
 export function buildJob(image: JobImage, sourceUrl: string | null, choices: JobChoices): TimelapseJob {
   const { box, timepoints, fps } = choices;
@@ -75,11 +92,6 @@ export function buildJob(image: JobImage, sourceUrl: string | null, choices: Job
   if (level.url === null) {
     throw new Error("The image has no address to read it from.");
   }
-
-  // A level can have fewer planes than the full resolution image, whose Z the selection holds.
-  const zAxis = image.axisLabels.indexOf("z");
-  const inLevel = (index: number, axis: number): number =>
-    axis === zAxis ? Math.floor((index * level.shape[axis]) / image.levels[0].shape[axis]) : index;
 
   return {
     version: 1,
@@ -93,7 +105,7 @@ export function buildJob(image: JobImage, sourceUrl: string | null, choices: Job
     channels: image.channels
       .filter(({ visible }) => visible)
       .map(({ selection, color, contrastLimits }) => ({
-        selection: selection.map(inLevel),
+        selection: selectionInLevel(image, selection, plan.level),
         color: [...color],
         contrastLimits: [...contrastLimits],
       })),

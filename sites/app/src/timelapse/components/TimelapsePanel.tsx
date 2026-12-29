@@ -4,7 +4,10 @@ import { Box, Button, Divider, IconButton, TextField, Tooltip, Typography } from
 import { type ReactElement, useState } from "react";
 import { CARD_GAP, TOOLBAR_WIDTH } from "../../shared";
 import type { BoxTool } from "../hooks/useBoxTool";
+import { useMissingCheck } from "../hooks/useMissingCheck";
 import { useTimepointChoice } from "../hooks/useTimepointChoice";
+import { judgeMissing } from "../missing";
+import { missingNote, missingProblem } from "../missing-check";
 import { DEFAULT_FPS, FPS_OPTIONS, timepointCount, videoSeconds } from "../timepoints";
 import CreateVideo from "./CreateVideo";
 import TimepointChips from "./TimepointChips";
@@ -30,6 +33,10 @@ export default function TimelapsePanel({ tool, viewerInfo }: TimelapsePanelProps
   const [fps, setFps] = useState(DEFAULT_FPS);
   const { pixelSource, sourceUrl, panelInset } = viewerInfo;
   const choice = useTimepointChoice(pixelSource ? timepointCount(pixelSource) : 1, sourceUrl);
+  const check = useMissingCheck(pixelSource);
+  const verdict = judgeMissing(choice.timepoints, check.missing);
+  const note = missingNote(verdict);
+  const frames = choice.chosen.filter((t) => !check.missing.has(t));
 
   return (
     <Box
@@ -80,7 +87,7 @@ export default function TimelapsePanel({ tool, viewerInfo }: TimelapsePanelProps
             <Box sx={{ display: "flex", alignItems: "center", gap: 0.75 }}>
               <Typography variant="body2">Timepoints</Typography>
               <Typography variant="caption" sx={{ color: "text.secondary" }}>
-                {choice.chosen.length} of {choice.timepoints.length}
+                {frames.length} of {choice.timepoints.length}
               </Typography>
               <Box sx={{ flex: 1 }} />
               <Button onClick={choice.chooseAll} sx={{ color: "text.secondary", minWidth: 0 }}>
@@ -90,7 +97,17 @@ export default function TimelapsePanel({ tool, viewerInfo }: TimelapsePanelProps
                 None
               </Button>
             </Box>
-            <TimepointChips timepoints={choice.timepoints} chosen={choice.chosen} onToggle={choice.toggle} />
+            <TimepointChips
+              timepoints={choice.timepoints}
+              chosen={choice.chosen}
+              missing={check.missing}
+              onToggle={choice.toggle}
+            />
+            {note && (
+              <Typography variant="caption" component="div" sx={{ color: "text.secondary" }}>
+                {note}
+              </Typography>
+            )}
           </Box>
 
           <Divider />
@@ -111,7 +128,7 @@ export default function TimelapsePanel({ tool, viewerInfo }: TimelapsePanelProps
               ))}
             </TextField>
             <Typography variant="caption" sx={{ color: "text.secondary" }}>
-              {summary(choice.chosen.length, fps)}
+              {summary(frames.length, fps)}
             </Typography>
           </Box>
           <Divider />
@@ -120,8 +137,10 @@ export default function TimelapsePanel({ tool, viewerInfo }: TimelapsePanelProps
               pixelSource={pixelSource}
               sourceUrl={sourceUrl}
               box={tool.box}
-              timepoints={choice.chosen}
+              timepoints={frames}
               fps={fps}
+              missingProblem={missingProblem(check.status, verdict)}
+              onCheckAgain={check.status === "failed" ? check.retry : null}
             />
           )}
         </>

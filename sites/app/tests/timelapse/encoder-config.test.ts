@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { avcCodec, encoderConfig, videoBitrate } from "../../src/timelapse/encoder-config";
+import { avcCodec, canEncode, encoderConfig, videoBitrate } from "../../src/timelapse/encoder-config";
 
 describe("avcCodec", () => {
   it.each([
@@ -37,5 +37,27 @@ describe("encoderConfig", () => {
       bitrateMode: "variable",
       avc: { format: "avc" },
     });
+  });
+});
+
+describe("canEncode", () => {
+  const video = { width: 1000, height: 800, fps: 5, bitrate: 3_200_000 };
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it.each([true, false])("gives the browser's own answer, %s", async (supported) => {
+    const isConfigSupported = vi.fn(async () => ({ supported }));
+    vi.stubGlobal("VideoEncoder", { isConfigSupported });
+
+    expect(await canEncode(video)).toBe(supported);
+    expect(isConfigSupported).toHaveBeenCalledWith(encoderConfig(video));
+  });
+
+  it("is false in a browser with no video encoder", async () => {
+    vi.stubGlobal("VideoEncoder", undefined);
+
+    expect(await canEncode(video)).toBe(false);
   });
 });
