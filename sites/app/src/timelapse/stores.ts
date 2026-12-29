@@ -83,6 +83,40 @@ export function limitRequests(store: RangeReadable, maxInFlight: number): RangeR
   return requestLimiter(maxInFlight)(store);
 }
 
+/** Why a read failed. The storage refused it, or no whole answer came. */
+export type ReadFailure = "refused" | "unreachable";
+
+/** Each reason, in words for the user, and what to do about it. */
+export const READ_FAILURES: Record<ReadFailure, string> = {
+  refused: "Access to this image has expired or was refused. Open the image again.",
+  unreachable: "The image could not be reached. Check your connection.",
+};
+
+/** The start of what zarrita says of a refused request. It gives the status in no other way. */
+const REFUSED = /^Unexpected response status 40[13]\b/;
+
+/** Why a request failed, or null when its error does not tell. */
+function failureOf(error: unknown): ReadFailure | null {
+  // The browser's fetch gives a TypeError when no answer comes, or when it breaks off.
+  if (error instanceof TypeError) {
+    return "unreachable";
+  }
+
+  return error instanceof Error && REFUSED.test(error.message) ? "refused" : null;
+}
+
+/** Thrown when a read has failed for the last time. It says what the last error said. */
+export class ReadError extends Error {
+  /** Null when it is not known. */
+  readonly failure: ReadFailure | null;
+
+  constructor(cause: unknown) {
+    super(cause instanceof Error ? cause.message : String(cause), { cause });
+    this.name = "ReadError";
+    this.failure = failureOf(cause);
+  }
+}
+
 /** Waits, unless the signal aborts first, which rejects at once with its reason. */
 function pause(milliseconds: number, signal: AbortSignal | null | undefined): Promise<void> {
   return new Promise<void>((resolve, reject) => {
@@ -100,8 +134,9 @@ function pause(milliseconds: number, signal: AbortSignal | null | undefined): Pr
 
 /**
  * The store, asking again when a request fails, after each of `RETRY_PAUSES`. A file that is not
- * there is an answer, not a failure. The signal is for requests that bring none of their own, as
- * zarrita's do when it opens an array. Once a request's signal has aborted, it is not sent again.
+ * there is an answer, not a failure. The last failure is thrown as `ReadError`. The signal is for
+ * requests that bring none of their own, as zarrita's do when it opens an array. Once a request's
+ * signal has aborted, it is not sent again.
  */
 export function retrying(store: RangeReadable, signal?: AbortSignal): RangeReadable {
   const run = async <T>(
@@ -120,7 +155,11 @@ export function retrying(store: RangeReadable, signal?: AbortSignal): RangeReada
       }
     }
 
-    return request(init);
+    try {
+      return await request(init);
+    } catch (error) {
+      throw init.signal?.aborted ? error : new ReadError(error);
+    }
   };
 
   return {

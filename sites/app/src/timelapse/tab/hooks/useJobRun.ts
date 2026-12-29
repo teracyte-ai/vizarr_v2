@@ -5,9 +5,10 @@ import type { TimelapseJob } from "../../job";
 import { type JobProgress, type JobResult, runJob } from "../../run-job";
 import { createMp4Sink } from "../encoder";
 import { failureMessage } from "../messages";
+import { timeLeft } from "../time-left";
 
 export type JobState =
-  | ({ phase: "running" } & JobProgress)
+  | ({ phase: "running"; timeLeft: string } & JobProgress)
   | ({ phase: "ready" } & JobResult)
   | { phase: "canceled" }
   | { phase: "failed"; message: string };
@@ -19,7 +20,11 @@ export interface JobRun {
 
 /** Makes the job's video, starting at once. Leaving the page stops it. */
 export function useJobRun(job: TimelapseJob): JobRun {
-  const [state, setState] = useState<JobState>({ phase: "running", done: 0, total: job.frames.length });
+  const [state, setState] = useState<JobState>(() => {
+    const progress: JobProgress = { done: 0, total: job.frames.length };
+
+    return { phase: "running", ...progress, timeLeft: timeLeft(progress, 0) };
+  });
   const controllerRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -33,6 +38,7 @@ export function useJobRun(job: TimelapseJob): JobRun {
       }
     };
 
+    const startedAt = performance.now();
     const run = async (): Promise<void> => {
       try {
         const sink = await createMp4Sink(job);
@@ -40,7 +46,10 @@ export function useJobRun(job: TimelapseJob): JobRun {
           open: (url) => new zarr.FetchStore(url),
           sink,
           signal,
-          onProgress: (progress) => report({ phase: "running", ...progress }),
+          onProgress: (progress) => {
+            const elapsedSeconds = (performance.now() - startedAt) / 1000;
+            report({ phase: "running", ...progress, timeLeft: timeLeft(progress, elapsedSeconds) });
+          },
         });
         report({ phase: "ready", ...result });
       } catch (error) {

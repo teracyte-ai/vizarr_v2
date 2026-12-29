@@ -2,10 +2,13 @@ import type { MissingCheckRequest } from "./chunk-check";
 import { type JobImage, selectionInLevel } from "./job";
 import { MAX_MISSING_FRACTION, MIN_FRAMES, type MissingVerdict } from "./missing";
 import { levelSizes } from "./output-size";
+import { READ_FAILURES, type ReadFailure } from "./stores";
 import { allTimepoints, timepointCount } from "./timepoints";
 
 /** Where the card's check for missing images is. Idle while there is nothing to check. */
 export type CheckStatus = "idle" | "checking" | "done" | "failed";
+
+const CHECK_FAILED = "Could not check for missing images.";
 
 /** What the card's check reads, and where. Plain data, with nothing in it that the answer does not depend on. */
 export interface CheckPlan extends Omit<MissingCheckRequest, "signal"> {
@@ -15,7 +18,7 @@ export interface CheckPlan extends Omit<MissingCheckRequest, "signal"> {
 /**
  * The check for the image on screen, or null when no video can be made of it anyway. It covers
  * every timepoint, chosen or not, in the visible channels. An image is either there or not, at every
- * level, so one pixel of the coarsest level tells, and the check cost the same whatever the image's size.
+ * level, so one pixel of the coarsest level tells, and the check costs the same whatever the image's size.
  */
 export function planCheck(image: JobImage): CheckPlan | null {
   const timepoints = allTimepoints(timepointCount(image));
@@ -47,8 +50,13 @@ function missingCount({ present, missing }: MissingVerdict): string {
 /**
  * Why the missing images, or not knowing them, stop a video, in words for the card, or null when
  * they do not. The verdict is on all of the image's timepoints, so choosing others cannot help.
+ * `failure` is why the check failed, if it did and that is known.
  */
-export function missingProblem(status: CheckStatus, verdict: MissingVerdict): string | null {
+export function missingProblem(
+  status: CheckStatus,
+  verdict: MissingVerdict,
+  failure: ReadFailure | null,
+): string | null {
   if (status === "idle") {
     return null;
   }
@@ -56,7 +64,7 @@ export function missingProblem(status: CheckStatus, verdict: MissingVerdict): st
     return "Checking for missing images...";
   }
   if (status === "failed") {
-    return "Could not check for missing images.";
+    return failure ? `${CHECK_FAILED} ${READ_FAILURES[failure]}` : CHECK_FAILED;
   }
 
   switch (verdict.refusal) {
