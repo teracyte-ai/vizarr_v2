@@ -2,7 +2,7 @@ import { Box, Button, Typography } from "@mui/material";
 import { type ReactElement, useEffect, useState } from "react";
 import type { TimelapseJob } from "../../job";
 import type { JobResult } from "../../run-job";
-import { downloadFile } from "../download";
+import { downloadFile, videoBlob } from "../download";
 import { formatBytes } from "../messages";
 import VideoPreview from "./VideoPreview";
 
@@ -20,7 +20,7 @@ export default function ReadyVideo({ job, result, onDownload }: ReadyVideoProps)
   // The player and the button share one url, which has to last as long as either can use it.
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
-    const created = URL.createObjectURL(new Blob([bytes], { type: "video/mp4" }));
+    const created = URL.createObjectURL(videoBlob(bytes));
     setUrl(created);
 
     return () => URL.revokeObjectURL(created);

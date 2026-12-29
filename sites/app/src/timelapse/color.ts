@@ -1,3 +1,9 @@
+/**
+ * How much of the way from one pixel to the next an enlarged frame blends over, above 0 and up to 1.
+ * The rest keeps the pixel's own color. At 1 the video looks blurry, and near 0 every pixel is a square.
+ */
+const SMOOTHING = 0.75;
+
 /** One channel's pixels, and how to show them. */
 export interface FrameChannel {
   /** The area's values, row by row. */
@@ -84,7 +90,7 @@ function colorPixels(
   }
 }
 
-/** The two pixels of the area that a pixel of the frame lies between, and how far along it is, from 0 to 1. */
+/** The two pixels of the area that a pixel of the frame lies between, and how much of the second it shows, from 0 to 1. */
 interface Between {
   first: number;
   second: number;
@@ -100,8 +106,9 @@ function between(count: number, size: number, scale: number): Between[] {
   return Array.from({ length: count }, (_, index) => {
     const position = (index + 0.5) / scale - 0.5;
     const before = Math.floor(position);
+    const weight = Math.min(1, Math.max(0, (position - before - 0.5) / SMOOTHING + 0.5));
 
-    return { first: Math.max(0, before), second: Math.min(size - 1, before + 1), weight: position - before };
+    return { first: Math.max(0, before), second: Math.min(size - 1, before + 1), weight };
   });
 }
 

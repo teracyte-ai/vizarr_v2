@@ -1,4 +1,4 @@
-import { type VideoSettings, canEncode, encoderConfig } from "../encoder-config";
+import { QUANTIZER, type VideoSettings, supportedConfig } from "../encoder-config";
 import { type Mp4Sample, writeMp4 } from "../mp4";
 import type { FrameSink } from "../run-job";
 
@@ -15,10 +15,64 @@ function copyBytes(source: AllowSharedBufferSource): Uint8Array {
     : new Uint8Array(source).slice();
 }
 
+/** What the encoder is told with each frame. At a fixed quality, that is where it gets it. */
+function encodeOptions(config: VideoEncoderConfig, keyFrame: boolean): VideoEncoderEncodeOptions {
+  return config.bitrateMode === "quantizer" ? { keyFrame, avc: { quantizer: QUANTIZER } } : { keyFrame };
+}
+
+/** Whether a black frame of the video's size really gets encoded. */
+async function encodesOneFrame(config: VideoEncoderConfig): Promise<boolean> {
+  const { width, height } = config;
+  let encoded = false;
+  const encoder = new VideoEncoder({
+    output: () => {
+      encoded = true;
+    },
+    // It also makes the flush below fail, which is where it is dealt with.
+    error: () => {},
+  });
+
+  try {
+    encoder.configure(config);
+    const frame = new VideoFrame(new Uint8ClampedArray(width * height * 4), {
+      format: "RGBA",
+      codedWidth: width,
+      codedHeight: height,
+      timestamp: 0,
+    });
+    encoder.encode(frame, encodeOptions(config, true));
+    frame.close();
+    await encoder.flush();
+
+    return encoded;
+  } catch {
+    return false;
+  } finally {
+    if (encoder.state !== "closed") {
+      encoder.close();
+    }
+  }
+}
+
+/**
+ * The settings to encode with, or null when there are none. The browser only looks up whether the
+ * computer's encoder takes a fixed quality, and has no other one to turn to when that fails. So it is
+ * tried first, before anything is read. Aiming for a bitrate, the browser can turn to its own encoder.
+ */
+async function workingConfig(settings: VideoSettings): Promise<VideoEncoderConfig | null> {
+  const config = await supportedConfig(settings);
+  if (config?.bitrateMode !== "quantizer" || (await encodesOneFrame(config))) {
+    return config;
+  }
+
+  return supportedConfig(settings, ["variable"]);
+}
+
 /** Encodes frames with the browser's H.264 encoder and packs them into an MP4 file, in memory. */
 export async function createMp4Sink(settings: VideoSettings): Promise<FrameSink> {
   const { width, height, fps } = settings;
-  if (!(await canEncode(settings))) {
+  const config = await workingConfig(settings);
+  if (!config) {
     throw new Error(`This browser can't make an H.264 video of ${width} x ${height} pixels.`);
   }
 
@@ -45,7 +99,8 @@ export async function createMp4Sink(settings: VideoSettings): Promise<FrameSink>
     },
     error: fail,
   });
-  encoder.configure(encoderConfig(settings));
+
+  encoder.configure(config);
 
   return {
     add: async (rgba, index) => {
@@ -67,7 +122,7 @@ export async function createMp4Sink(settings: VideoSettings): Promise<FrameSink>
         timestamp: Math.round((index * 1_000_000) / fps),
         duration: Math.round(1_000_000 / fps),
       });
-      encoder.encode(frame, { keyFrame: index % (KEY_FRAME_SECONDS * fps) === 0 });
+      encoder.encode(frame, encodeOptions(config, index % (KEY_FRAME_SECONDS * fps) === 0));
       frame.close();
       added += 1;
     },

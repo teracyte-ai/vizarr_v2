@@ -62,10 +62,10 @@ describe("colorFrame", () => {
   });
 
   it("enlarges by blending each pixel into the next, and leaves out what the frame is short of", () => {
-    const channel = { data: [10, 40, 70, 100, 130, 160], color: RED, contrastLimits: [0, 255] as const };
+    const channel = { data: [10, 46, 82, 118, 154, 190], color: RED, contrastLimits: [0, 255] as const };
     const layout = { box: { width: 3, height: 2 }, scale: 3, width: 8, height: 6 };
-    const top = [10, 10, 20, 30, 40, 50, 60, 70];
-    const rows = [0, 0, 30, 60, 90, 90].map((more) => top.map((red) => red + more));
+    const top = [10, 10, 20, 36, 46, 56, 72, 82];
+    const rows = [0, 0, 30, 78, 108, 108].map((more) => top.map((red) => red + more));
 
     expect(color([channel], layout).map(([red]) => red)).toEqual(rows.flat());
   });
@@ -78,8 +78,8 @@ describe("colorFrame", () => {
     expect(color([red, blue], { box: { width: 2, height: 1 }, scale: 3, width: 6, height: 2 }).slice(0, 6)).toEqual([
       [90, 0, 0],
       [90, 0, 0],
-      [60, 0, 30],
-      [30, 0, 60],
+      [65, 0, 25],
+      [25, 0, 65],
       [0, 0, 90],
       [0, 0, 90],
     ]);
@@ -93,7 +93,7 @@ describe("colorFrame", () => {
       color([channel], layout)
         .slice(0, 6)
         .map(([red]) => red),
-    ).toEqual([0, 0, 30, 60, 90, 90]);
+    ).toEqual([0, 0, 25, 65, 90, 90]);
   });
 
   it("leaves the second pixel of a side widened from 1 to 2 black", () => {

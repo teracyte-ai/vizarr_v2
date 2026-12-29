@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { avcCodec, canEncode, encoderConfig, videoBitrate } from "../../src/timelapse/encoder-config";
+import { avcCodec, canEncode, encoderConfig, supportedConfig, videoBitrate } from "../../src/timelapse/encoder-config";
 
 describe("avcCodec", () => {
   it.each([
@@ -26,38 +26,61 @@ describe("avcCodec", () => {
 });
 
 describe("encoderConfig", () => {
-  it("aims for 0.8 bits per pixel, and asks for the record an MP4 file needs", () => {
+  it("aims for 1.6 bits per pixel, and asks for the record an MP4 file needs", () => {
     const bitrate = videoBitrate(1000, 800, 5);
-    expect(bitrate).toBe(3_200_000);
-    expect(encoderConfig({ width: 1000, height: 800, fps: 5, bitrate })).toMatchObject({
+    expect(bitrate).toBe(6_400_000);
+    expect(encoderConfig({ width: 1000, height: 800, fps: 5, bitrate }, "variable")).toMatchObject({
       width: 1000,
       height: 800,
       framerate: 5,
-      bitrate: 3_200_000,
+      bitrate: 6_400_000,
       bitrateMode: "variable",
       avc: { format: "avc" },
     });
   });
 });
 
-describe("canEncode", () => {
-  const video = { width: 1000, height: 800, fps: 5, bitrate: 3_200_000 };
+describe("supportedConfig", () => {
+  const video = { width: 1000, height: 800, fps: 5, bitrate: 6_400_000 };
+
+  /** A browser that takes these modes. It rejects a mode it does not know, as browsers do. */
+  function stubEncoder(takes: ReadonlyArray<string>, unknown?: string): void {
+    vi.stubGlobal("VideoEncoder", {
+      isConfigSupported: async ({ bitrateMode }: VideoEncoderConfig) => {
+        if (bitrateMode === unknown) {
+          throw new TypeError(`${bitrateMode} is not a valid mode`);
+        }
+        return { supported: takes.includes(bitrateMode ?? "") };
+      },
+    });
+  }
 
   afterEach(() => {
     vi.unstubAllGlobals();
   });
 
-  it.each([true, false])("gives the browser's own answer, %s", async (supported) => {
-    const isConfigSupported = vi.fn(async () => ({ supported }));
-    vi.stubGlobal("VideoEncoder", { isConfigSupported });
+  it("encodes at a fixed quality where the browser can", async () => {
+    stubEncoder(["quantizer", "variable"]);
 
-    expect(await canEncode(video)).toBe(supported);
-    expect(isConfigSupported).toHaveBeenCalledWith(encoderConfig(video));
+    expect(await supportedConfig(video)).toEqual(encoderConfig(video, "quantizer"));
   });
 
-  it("is false in a browser with no video encoder", async () => {
-    vi.stubGlobal("VideoEncoder", undefined);
+  it("aims for a bitrate where it can't, or does not know the mode", async () => {
+    stubEncoder(["variable"]);
+    expect(await supportedConfig(video)).toEqual(encoderConfig(video, "variable"));
 
+    stubEncoder(["variable"], "quantizer");
+    expect(await supportedConfig(video)).toEqual(encoderConfig(video, "variable"));
+    expect(await canEncode(video)).toBe(true);
+  });
+
+  it("finds nothing when the browser takes neither, or has no video encoder", async () => {
+    stubEncoder([]);
+    expect(await supportedConfig(video)).toBeNull();
+    expect(await canEncode(video)).toBe(false);
+
+    vi.stubGlobal("VideoEncoder", undefined);
+    expect(await supportedConfig(video)).toBeNull();
     expect(await canEncode(video)).toBe(false);
   });
 });
