@@ -51,8 +51,9 @@ export interface RunJobOptions {
 
 /**
  * Makes the video. Reads each timepoint, colors it, and hands it to the sink, in order. A timepoint
- * with a missing piece is skipped whole. Too many of those, any other failure, or the signal, and
- * the job stops with that error, having canceled the sink and the requests still running.
+ * with a missing piece is skipped whole. Too many of those, a request that still fails after
+ * `RETRY_PAUSES`, any other failure, or the signal, and the job stops with that error, having
+ * canceled the sink and the requests still running.
  */
 export async function runJob(job: TimelapseJob, options: RunJobOptions): Promise<JobResult> {
   const { store, sink, signal, onProgress } = options;
@@ -62,7 +63,7 @@ export async function runJob(job: TimelapseJob, options: RunJobOptions): Promise
 
   try {
     stop.throwIfAborted();
-    const arr = await openLevel(store);
+    const arr = await openLevel(store, stop);
 
     /** The timepoint's pixels, or null when it has no complete image. */
     const read = (t: number): Promise<ArrayLike<number>[] | null> => {

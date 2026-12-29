@@ -2,11 +2,15 @@ import * as zarr from "zarrita";
 
 import { strictStore } from "./chunk-check";
 import type { TimelapseJob } from "./job";
-import { MAX_REQUESTS, type RangeReadable, type StoredArray, limitRequests, openArray } from "./stores";
+import { MAX_REQUESTS, type RangeReadable, type StoredArray, limitRequests, openArray, retrying } from "./stores";
 
-/** Opens the level a job reads. A missing piece is an error, and no more than `MAX_REQUESTS` run at once. */
-export function openLevel(store: RangeReadable): Promise<StoredArray> {
-  return openArray(strictStore(limitRequests(store, MAX_REQUESTS)));
+/**
+ * Opens the level a job reads. A missing piece is an error, a request that fails is sent again, and
+ * no more than `MAX_REQUESTS` run at once, not counting those waiting to be sent again. The signal
+ * stops the opening. Each read brings its own.
+ */
+export function openLevel(store: RangeReadable, signal?: AbortSignal): Promise<StoredArray> {
+  return openArray(strictStore(retrying(limitRequests(store, MAX_REQUESTS), signal)));
 }
 
 /**

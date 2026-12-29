@@ -1,9 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { TimelapseJob } from "../../src/timelapse/job";
 import { openLevel, readTimepoint } from "../../src/timelapse/read";
 import { type FrameSink, type JobProgress, type RunJobOptions, runJob } from "../../src/timelapse/run-job";
-import { MAX_REQUESTS } from "../../src/timelapse/stores";
+import { MAX_REQUESTS, type RangeReadable } from "../../src/timelapse/stores";
 import { MemoryZarr, type MemoryZarrOptions } from "./memory-zarr";
 
 // Partial chunks on both edges. Every pixel of a chunk holds 10 times its t, plus its c.
@@ -55,7 +55,7 @@ class FakeSink implements FrameSink {
   }
 }
 
-function start(job: TimelapseJob, store: MemoryZarr, options: Partial<RunJobOptions> = {}) {
+function start(job: TimelapseJob, store: RangeReadable, options: Partial<RunJobOptions> = {}) {
   const sink = new FakeSink();
   const result = runJob(job, { store, sink, signal: new AbortController().signal, ...options });
 
@@ -65,6 +65,10 @@ function start(job: TimelapseJob, store: MemoryZarr, options: Partial<RunJobOpti
 function chunkKeys(store: MemoryZarr): string[] {
   return store.requests.map(({ key }) => key).filter((key) => key !== "/.zarray");
 }
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 describe("readTimepoint", () => {
   const signal = new AbortController().signal;
@@ -88,6 +92,22 @@ describe("readTimepoint", () => {
     const arr = await openLevel(memoryZarr({ missing: [[3, 1, 0, 0, 0]] }));
 
     await expect(readTimepoint(arr, makeJob([]), 3, signal)).rejects.toThrow("no piece at /3.1.0.0.0");
+  });
+
+  it("goes on reading others while failed pieces wait to be tried again", async () => {
+    vi.useFakeTimers();
+    // Enough timepoints, of two pieces each, to fill every place if a waiting piece kept its own.
+    const failing = Array.from({ length: MAX_REQUESTS / 2 }, (_, t) => t);
+    const store = memoryZarr({ failing: failing.flatMap((t) => [0, 1].map((c) => [t, c, 0, 0, 0])), failures: 1 });
+    const arr = await openLevel(store);
+    const waiting = failing.map((t) => readTimepoint(arr, makeJob([]), t, signal));
+    const other = readTimepoint(arr, makeJob([]), 7, signal);
+
+    await vi.advanceTimersByTimeAsync(0);
+    expect(chunkKeys(store)).toContain("/7.0.0.0.0");
+    await vi.runAllTimersAsync();
+    expect((await other)[0][0]).toBe(70);
+    expect((await Promise.all(waiting)).map(([first]) => first[0])).toEqual(failing.map((t) => 10 * t));
   });
 });
 
@@ -132,11 +152,55 @@ describe("runJob", () => {
     expect(chunkKeys(store).some((key) => key.startsWith("/7."))).toBe(false);
   });
 
-  it("stops on any other failure, rather than skipping the timepoint", async () => {
-    const { sink, result } = start(makeJob([0, 1, 2, 3, 4]), memoryZarr({ failing: [[2, 0, 0, 0, 0]] }));
+  it("asks again for a piece that fails, and still makes the whole video", async () => {
+    vi.useFakeTimers();
+    const store = memoryZarr({ failing: [[2, 0, 0, 0, 0]], failures: 2 });
+    const { sink, result } = start(makeJob([0, 1, 2, 3]), store);
 
-    await expect(result).rejects.toThrow("403");
+    await vi.runAllTimersAsync();
+    expect((await result).skipped).toEqual([]);
+    expect(sink.frames.map(({ index, red }) => [index, red])).toEqual([
+      [0, 0],
+      [1, 10],
+      [2, 20],
+      [3, 30],
+    ]);
+  });
+
+  it("stops on a failure that lasts, rather than skipping the timepoint", async () => {
+    vi.useFakeTimers();
+    const store = memoryZarr({ failing: [[2, 0, 0, 0, 0]] });
+    const { sink, result } = start(makeJob([0, 1, 2, 3, 4]), store);
+    const refused = expect(result).rejects.toThrow("403");
+
+    await vi.runAllTimersAsync();
+    await refused;
     expect(sink).toMatchObject({ finished: false, canceled: true });
+    expect(chunkKeys(store).filter((key) => key === "/2.0.0.0.0")).toHaveLength(3);
+  });
+
+  it("does not ask again for a missing piece", async () => {
+    const store = memoryZarr({ missing: [[1, 0, 0, 0, 0]] });
+    await start(makeJob([0, 1, 2, 3]), store).result;
+
+    expect(chunkKeys(store).filter((key) => key === "/1.0.0.0.0")).toHaveLength(1);
+  });
+
+  it("stops at once when canceled while it waits to open the image again", async () => {
+    vi.useFakeTimers();
+    const get = vi.fn(() => Promise.reject(new Error("Failed to fetch")));
+    const controller = new AbortController();
+    const { sink, result } = start(makeJob([0, 1]), { get, getRange: get }, { signal: controller.signal });
+    const stopped = expect(result).rejects.toThrow(/abort/i);
+
+    await vi.advanceTimersByTimeAsync(1000);
+    const sent = get.mock.calls.length;
+    expect(sent).toBeGreaterThan(0);
+    controller.abort();
+    await stopped;
+    expect(vi.getTimerCount()).toBe(0);
+    expect(get).toHaveBeenCalledTimes(sent);
+    expect(sink.canceled).toBe(true);
   });
 
   it("stops when canceled, sending no more requests", async () => {
