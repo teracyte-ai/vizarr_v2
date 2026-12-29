@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { limitRequests, retrying } from "../../src/timelapse/stores";
+import { limitRequests, requestLimiter, retrying } from "../../src/timelapse/stores";
 import { MemoryZarr } from "./memory-zarr";
 
 const FIRST_BYTE = { offset: 0, length: 1 };
@@ -51,6 +51,25 @@ describe("limitRequests", () => {
 
     await expect(limited.get("/0")).rejects.toThrow("403");
     expect(await limited.get("/1")).toHaveLength(1);
+  });
+});
+
+describe("requestLimiter", () => {
+  it("counts the requests of all its stores together", async () => {
+    let running = 0;
+    let peak = 0;
+    const answer = async (): Promise<Uint8Array> => {
+      running += 1;
+      peak = Math.max(peak, running);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      running -= 1;
+      return Uint8Array.of(1);
+    };
+    const limited = requestLimiter(3);
+    const stores = [1, 2].map(() => limited({ get: answer, getRange: answer }));
+    await Promise.all(stores.flatMap((store) => readAll((key) => store.get(key))));
+
+    expect(peak).toBe(3);
   });
 });
 

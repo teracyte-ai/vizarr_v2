@@ -1,9 +1,9 @@
 import { MissingChunkError } from "./chunk-check";
 import { colorFrame } from "./color";
 import type { TimelapseJob } from "./job";
+import { drawLabel, labelColors } from "./labels";
 import { type MissingVerdict, type Refusal, judgeMissing } from "./missing";
-import { openLevel, readTimepoint } from "./read";
-import type { RangeReadable } from "./stores";
+import { type OpenStore, type TimepointPixels, openJob, readTimepoint } from "./read";
 
 /** How many timepoints are read at once, so that the network stays busy from one to the next. */
 export const READ_AHEAD = 2;
@@ -42,32 +42,33 @@ export class RefusedError extends Error {
 }
 
 export interface RunJobOptions {
-  /** The level the job reads. */
-  store: RangeReadable;
+  /** Opens the level the job reads, the image's and the labels'. */
+  open: OpenStore;
   sink: FrameSink;
   signal: AbortSignal;
   onProgress?: (progress: JobProgress) => void;
 }
 
 /**
- * Makes the video. Reads each timepoint, colors it, and hands it to the sink, in order. A timepoint
- * with a missing piece is skipped whole. Too many of those, a request that still fails after
- * `RETRY_PAUSES`, any other failure, or the signal, and the job stops with that error, having
- * canceled the sink and the requests still running.
+ * Makes the video. Reads each timepoint, colors it, draws the labels over it, and hands it to the
+ * sink, in order. A timepoint with a missing piece of the image is skipped whole. Too many of those,
+ * a request that still fails after `RETRY_PAUSES`, any other failure, or the signal, and the job stops
+ * with that error, having canceled the sink and the requests still running.
  */
 export async function runJob(job: TimelapseJob, options: RunJobOptions): Promise<JobResult> {
-  const { store, sink, signal, onProgress } = options;
+  const { open, sink, signal, onProgress } = options;
   const chosen = job.frames.map(({ t }) => t);
   const failed = new AbortController();
   const stop = AbortSignal.any([signal, failed.signal]);
 
   try {
     stop.throwIfAborted();
-    const arr = await openLevel(store, stop);
+    const opened = await openJob(job, open, stop);
+    const colorsOf = job.labels.map(({ colors }) => labelColors(colors));
 
     /** The timepoint's pixels, or null when it has no complete image. */
-    const read = (t: number): Promise<ArrayLike<number>[] | null> => {
-      const pixels = readTimepoint(arr, job, t, stop).catch((error: unknown) => {
+    const read = (t: number): Promise<TimepointPixels | null> => {
+      const pixels = readTimepoint(opened, job, t, stop).catch((error: unknown) => {
         if (error instanceof MissingChunkError) {
           return null;
         }
@@ -79,7 +80,7 @@ export async function runJob(job: TimelapseJob, options: RunJobOptions): Promise
       return pixels;
     };
 
-    const reading: Array<Promise<ArrayLike<number>[] | null>> = [];
+    const reading: Array<Promise<TimepointPixels | null>> = [];
     let started = 0;
     const readMore = (): void => {
       while (reading.length < READ_AHEAD && started < chosen.length) {
@@ -107,10 +108,16 @@ export async function runJob(job: TimelapseJob, options: RunJobOptions): Promise
       } else {
         readMore();
         colorFrame(
-          job.channels.map(({ color, contrastLimits }, c) => ({ data: pixels[c], color, contrastLimits })),
+          job.channels.map(({ color, contrastLimits }, c) => ({ data: pixels.channels[c], color, contrastLimits })),
           job,
           rgba,
         );
+        for (const [index, label] of job.labels.entries()) {
+          const data = pixels.labels[index];
+          if (data) {
+            drawLabel({ ...label, data, colorOf: colorsOf[index] }, job, rgba);
+          }
+        }
         await sink.add(rgba, frames);
         frames += 1;
         stop.throwIfAborted();

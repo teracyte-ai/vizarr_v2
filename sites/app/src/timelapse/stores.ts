@@ -24,10 +24,11 @@ export function openArray(store: zarr.AsyncReadable<RequestInit>): Promise<Store
 }
 
 /**
- * The store, running no more than `maxInFlight` of its requests at once. The rest wait their
- * turn, FCFS, and one whose signal aborts while it waits is never sent.
+ * One limit for several stores. The stores it returns run no more than `maxInFlight` requests at
+ * once, all of them together. The rest wait their turn, FCFS, and one whose signal aborts while it
+ * waits is never sent.
  */
-export function limitRequests(store: RangeReadable, maxInFlight: number): RangeReadable {
+export function requestLimiter(maxInFlight: number): (store: RangeReadable) => RangeReadable {
   let running = 0;
   const waiting: Array<() => void> = [];
 
@@ -71,10 +72,15 @@ export function limitRequests(store: RangeReadable, maxInFlight: number): RangeR
     }
   };
 
-  return {
+  return (store) => ({
     get: (key, options) => run(options?.signal, () => store.get(key, options)),
     getRange: (key, range, options) => run(options?.signal, () => store.getRange(key, range, options)),
-  };
+  });
+}
+
+/** One store with a limit of its own, as `requestLimiter` sets it. */
+export function limitRequests(store: RangeReadable, maxInFlight: number): RangeReadable {
+  return requestLimiter(maxInFlight)(store);
 }
 
 /** Waits, unless the signal aborts first, which rejects at once with its reason. */

@@ -1,3 +1,4 @@
+import { Matrix4 } from "math.gl";
 import { describe, expect, it } from "vitest";
 
 import { findMissingTimepoints } from "../../src/timelapse/chunk-check";
@@ -24,7 +25,9 @@ function image(overrides: Partial<JobImage> = {}): JobImage {
       { selection: [2, 1, 5, 0, 0], color: [0, 255, 0], visible: false, contrastLimits: [0, 255] },
       { selection: [2, 2, 5, 0, 0], color: [0, 0, 255], visible: true, contrastLimits: [0, 90] },
     ],
+    modelMatrix: new Matrix4(),
     opacity: 0.8,
+    labels: [],
     ...overrides,
   };
 }
