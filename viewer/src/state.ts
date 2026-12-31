@@ -16,6 +16,7 @@ import type * as zarr from "zarrita";
 import type { ZarrPixelSource } from "./ZarrPixelSource";
 import { applyLabelColors, initLayerStateFromSource } from "./io";
 
+import { type ImageOnScreen, type ImageRequest, type LoadInfo, openImage } from "./image-request";
 import { GridLayer, type GridLayerProps, type GridLoader } from "./layers/grid-layer";
 import { LabelLayer, type LabelLayerProps, type OmeColor } from "./layers/label-layer";
 import {
@@ -611,6 +612,7 @@ export const setAcquisitionAtom = atom(null, async (get, set, params: { id: stri
   const acquisition = params.acquisitionId < 0 ? undefined : String(params.acquisitionId);
   const nextConfig = { ...config, acquisition };
   const { createSourceData } = await import("./io");
+  set(sourceErrorAtom, null);
   set(beginLoadAtom);
   try {
     const [data] = await createSourceData(nextConfig);
@@ -639,13 +641,22 @@ export const setAcquisitionAtom = atom(null, async (get, set, params: { id: stri
       sourceInfoAtom,
       get(sourceInfoAtom).map((source) => (source.id === params.id ? replacement : source)),
     );
+    remember(set, [replacement]);
   } catch (err) {
     rethrowUnless(err, Error);
+    if (!isShown(get, params.id)) {
+      return;
+    }
     set(sourceErrorAtom, err.message);
   } finally {
     set(endLoadAtom);
   }
 });
+
+/** Whether the image is still there, or another took its place while something loaded. */
+function isShown(get: Getter, id: string): boolean {
+  return get(sourceInfoAtom).some((source) => source.id === id);
+}
 
 /**
  * Replace one source with another, keeping a trail of where it came from.
@@ -670,7 +681,16 @@ async function replaceSource(
   // An acquisition does not follow a move inwards -- a well shows all of its images --
   // but stepping back out restores the one that step was recorded with.
   const nextConfig: ImageLayerConfig = { ...entry.config, source: params.source, acquisition: params.acquisition };
+  // A host asking for another image while this one loads has moved on from it, and one it asked
+  // for before can arrive and take this one's place.
+  const hostRequests = get(hostRequestsAtom);
+  const superseded = (): boolean => get(hostRequestsAtom) !== hostRequests || !isShown(get, params.id);
   const { createSourceData } = await import("./io");
+  if (superseded()) {
+    return;
+  }
+  set(sourceErrorAtom, null);
+  set(loadInfoAtom, { source: params.source, status: "loading" });
   set(beginLoadAtom);
   try {
     const [data] = await createSourceData(nextConfig);
@@ -679,6 +699,9 @@ async function replaceSource(
     // than leaving the panel header blank.
     if (!data.name && params.name) {
       data.name = params.name;
+    }
+    if (superseded()) {
+      return;
     }
     const nextId = sourceId(params.source, entry.sourceIndex ?? 0, entry.subIndex ?? 0, {
       label: nextConfig.label,
@@ -698,9 +721,15 @@ async function replaceSource(
       sourceInfoAtom,
       get(sourceInfoAtom).map((source) => (source.id === params.id ? replacement : source)),
     );
+    remember(set, [replacement]);
+    set(loadInfoAtom, { source: params.source, status: "loaded" });
   } catch (err) {
     rethrowUnless(err, Error);
+    if (superseded()) {
+      return;
+    }
     set(sourceErrorAtom, err.message);
+    set(loadInfoAtom, { source: params.source, status: "error", error: err.message });
   } finally {
     set(endLoadAtom);
   }
@@ -866,13 +895,210 @@ function dropLayerInstances(source: WithId<SourceData>): void {
   imageLabelsIstanceFamily.remove(layerStateAtom);
 }
 
+/** The images this viewer holds settings for, so that a host's request can let them go. */
+const heldImagesAtom = atom<WithId<SourceData>[]>([]);
+
+/**
+ * The plane each image's file opens on, noted as the image arrives. Stepping through an axis
+ * later moves the source's own default.
+ */
+const fileSelections = new WeakMap<ZarrPixelSource[], number[]>();
+
+function remember(set: Setter, sources: WithId<SourceData>[]): void {
+  for (const source of sources) {
+    if (!fileSelections.has(source.loader)) {
+      fileSelections.set(source.loader, [...source.defaults.selection]);
+    }
+  }
+  set(heldImagesAtom, (held) => [...held.filter((old) => !sources.some((source) => source.id === old.id)), ...sources]);
+}
+
+/**
+ * Lets go of every image but the ones in `shown`, and with each the chunks it had read. The
+ * viewer otherwise holds on to each image it has shown, and a host can ask for many.
+ */
+function dropOtherImages(get: Getter, set: Setter, shown: WithId<SourceData>[]): void {
+  for (const held of get(heldImagesAtom)) {
+    if (!shown.some((source) => source.id === held.id)) {
+      dropLayerInstances(held);
+      layerFamilyAtom.remove(held);
+    }
+  }
+  set(heldImagesAtom, shown);
+}
+
+const urlOf = (source: SourceData | undefined): string | undefined =>
+  typeof source?.config?.source === "string" ? source.config.source : undefined;
+
+function imageOnScreen(get: Getter): ImageOnScreen | null {
+  const source = get(sourceInfoAtom)[0];
+  return source ? { source, layerProps: get(layerFamilyAtom(source)).layerProps } : null;
+}
+
+/** Gives an image the settings a request asks for, starting from the file's own. */
+function applyRequest(
+  set: Setter,
+  previous: ImageOnScreen | null,
+  source: WithId<SourceData>,
+  request: ImageRequest,
+): Pick<LoadInfo, "kept" | "reset"> {
+  // Fresh, not what the image was left with if it has been on screen before.
+  const fresh = initLayerStateFromSource(source);
+  const { layerProps, kept, reset } = openImage(
+    previous,
+    { source, layerProps: fresh.layerProps },
+    request,
+    fileSelections.get(source.loader) ?? source.defaults.selection,
+  );
+  set(layerFamilyAtom(source), { ...fresh, layerProps, id: source.id });
+  if (request.viewState !== "keep") {
+    // The viewer fits an image that has no view state,
+    set(viewStateAtom, null);
+  }
+  return { kept, reset };
+}
+
+/** Counts a host's requests, so a load started before one can tell that it is stale. */
+const hostRequestsAtom = atom(0);
+
+/** What happened to the last load, or null before the first. */
+export const loadInfoAtom = atom<LoadInfo | null>(null);
+
+/** Raised to load the same sources again, after one of them failed. */
+export const loadRetryAtom = atom(0);
+
+/** A host's request for the image it is about to show. */
+const preparedImageAtom = atom<{ url: string; request: ImageRequest } | null>(null);
+
+/**
+ * Says how to open `url` when it arrives, or opens it that way at once if it is on screen. The
+ * host then sets `url` as the source.
+ */
+export const prepareImageAtom = atom(null, (get, set, { url, request }: { url: string; request: ImageRequest }) => {
+  set(hostRequestsAtom, (count) => count + 1);
+  const [shown, ...others] = get(sourceInfoAtom);
+  if (shown && urlOf(shown) === url) {
+    set(preparedImageAtom, null);
+    set(sourceErrorAtom, null);
+    const report = applyRequest(set, imageOnScreen(get), shown, request);
+    // Asked for by url rather than drilled into, so there is no way back from it.
+    set(sourceInfoAtom, [{ ...shown, history: undefined }, ...others]);
+    set(loadInfoAtom, { source: url, status: "loaded", ...report });
+    return;
+  }
+  const load = get(loadInfoAtom);
+  if (load?.source === url && load.status === "error") {
+    set(loadRetryAtom, (count) => count + 1);
+  }
+  set(preparedImageAtom, { url, request });
+  set(loadInfoAtom, { source: url, status: "loading" });
+});
+
+/** The load running, and how many requests a host had made when it started. */
+const runningLoadAtom = atom<{ url: string; hostRequests: number } | null>(null);
+
+/**
+ * Whether the host has asked for something else since the load of `url` started. Its result is
+ * then not wanted, and can arrive before the component that started it hears of the request.
+ */
+function isOvertaken(get: Getter, url: string | undefined): boolean {
+  const load = get(runningLoadAtom);
+  if (!load || load.url !== url || load.hostRequests === get(hostRequestsAtom)) {
+    return false;
+  }
+  // Asked for again while it loads, it is still wanted.
+  return get(preparedImageAtom)?.url !== url;
+}
+
+/** A load of `url` is starting. */
+export const startLoadAtom = atom(null, (get, set, url: string) => {
+  set(runningLoadAtom, { url, hostRequests: get(hostRequestsAtom) });
+  set(sourceErrorAtom, null);
+  if (get(preparedImageAtom)?.url !== url) {
+    set(preparedImageAtom, null);
+  }
+  set(loadInfoAtom, { source: url, status: "loading" });
+});
+
+/** The load of `url` failed. */
+export const failLoadAtom = atom(null, (get, set, { url, error }: { url: string; error: string }) => {
+  if (isOvertaken(get, url)) {
+    return;
+  }
+  set(sourceErrorAtom, error);
+  if (get(preparedImageAtom)?.url === url) {
+    set(preparedImageAtom, null);
+  }
+  set(loadInfoAtom, { source: url, status: "error", error });
+});
+
+/** `url` was asked for and is already on screen, so nothing is loaded. */
+export const keepShownAtom = atom(null, (get, set, url: string) => {
+  set(sourceErrorAtom, null);
+  set(preparedImageAtom, null);
+  const load = get(loadInfoAtom);
+  if (load?.source !== url || load.status !== "loaded") {
+    set(loadInfoAtom, { source: url, status: "loaded" });
+  }
+});
+
+/** Told of the axis changes the user makes, and of no others. */
+export const axisListenerAtom = atom<{ onChange?: (axis: "t" | "z", value: number) => void }>({});
+
+/** A control or key moved an axis of the image. Only a t or z that really moved counts. */
+export const userAxisChangeAtom = atom(null, (get, set, change: { axis: string; from: number; to: number }) => {
+  const axis = change.axis.toLowerCase();
+  if ((axis !== "t" && axis !== "z") || change.from === change.to) {
+    return;
+  }
+  const prepared = get(preparedImageAtom);
+  if (prepared) {
+    // Chosen after the request was made, so it is what the next image opens on.
+    set(preparedImageAtom, { ...prepared, request: { ...prepared.request, [axis]: "keep" } });
+  }
+  get(axisListenerAtom).onChange?.(axis, change.to);
+});
+
+/** A plane the user picked somewhere other than the axis controls, such as from a list. */
+export const selectPlaneAtom = atom(null, (get, set, { axis, value }: { axis: "t" | "z"; value: number }) => {
+  const [source] = get(sourceInfoAtom);
+  const index = source ? source.axis_labels.indexOf(axis) : -1;
+  if (index === -1) {
+    return;
+  }
+  const from = get(layerFamilyAtom(source)).layerProps.selections[0]?.[index] ?? 0;
+  set(userAxisChangeAtom, { axis, from, to: value });
+  set(axis === "t" ? setTSliceAtom : setZSliceAtom, value);
+});
+
 /** Put loaded sources on screen, in place of whatever is there. */
-export const showSourcesAtom = atom(null, (_get, set, sources: WithId<SourceData>[]) => {
+export const showSourcesAtom = atom(null, (get, set, sources: WithId<SourceData>[]) => {
+  const url = urlOf(sources[0]);
+  if (isOvertaken(get, url)) {
+    return;
+  }
+  // Such as that of a drill-down that failed while these loaded.
+  set(sourceErrorAtom, null);
+  const prepared = get(preparedImageAtom);
+  const request = prepared && url === prepared.url ? prepared.request : null;
+  const previous = imageOnScreen(get);
   for (const source of sources) {
     // The id may be one shown before, whose layers deck.gl has already finalized.
     dropLayerInstances(source);
   }
+  remember(set, sources);
+  let report: Pick<LoadInfo, "kept" | "reset"> = {};
+  if (request) {
+    report = applyRequest(set, previous, sources[0], request);
+    set(preparedImageAtom, null);
+  }
   set(sourceInfoAtom, sources);
+  if (request) {
+    dropOtherImages(get, set, sources);
+  }
+  if (url !== undefined) {
+    set(loadInfoAtom, { source: url, status: "loaded", ...report });
+  }
 });
 
 export const layerAtoms = atom((get) => {
