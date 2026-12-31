@@ -4,6 +4,8 @@ export { default as theme, tokens } from "./theme";
 export { default as Vizarr } from "./components/VizarrViewer";
 export type { VizarrViewerProps, ViewerInfo } from "./components/VizarrViewer";
 
+export type { ImageAspect, ImageRequest, LoadInfo, StateMode } from "./image-request";
+
 export { createViewer } from "./api";
 export type { VizarrViewer, Events } from "./api";
 

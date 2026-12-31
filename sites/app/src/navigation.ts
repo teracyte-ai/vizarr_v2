@@ -17,3 +17,14 @@ export function createMoveDetector(): (source: string, trail: readonly string[])
     return true;
   };
 }
+
+/**
+ * Whether a viewer report is of an image the app has already moved past. One with no way back,
+ * other than the image a host last asked for. The host's next request can arrive before the
+ * report of its last one does, and following that report would undo the request. A drill-down
+ * carries a trail, so it is still followed. `asked` is null unless a host's request is the last
+ * thing that moved the app.
+ */
+export function isLateReport(asked: string | null, source: string, trail: readonly string[]): boolean {
+  return asked !== null && trail.length === 0 && source !== asked;
+}

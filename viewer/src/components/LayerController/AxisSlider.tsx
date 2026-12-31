@@ -1,6 +1,8 @@
 import { Box, Grid } from "@mui/material";
+import { useSetAtom } from "jotai";
 import * as React from "react";
 import { useLayerState, useSourceData } from "../../hooks";
+import { userAxisChangeAtom } from "../../state";
 import DimensionOptions from "./AxisOptions";
 import { ControlLabel, DenseSlider } from "./controls";
 
@@ -12,6 +14,7 @@ interface Props {
 function AxisSlider({ axisIndex, max }: Props) {
   const [layer, setLayer] = useLayerState();
   const [sourceData] = useSourceData();
+  const reportUserChange = useSetAtom(userAxisChangeAtom);
   const { axis_labels } = sourceData;
   let axisLabel = axis_labels[axisIndex];
   if (axisLabel === "t" || axisLabel === "z") {
@@ -27,6 +30,8 @@ function AxisSlider({ axisIndex, max }: Props) {
   }, [layer.layerProps.selections, axisIndex]);
 
   const handleRelease = () => {
+    const from = layer.layerProps.selections[0]?.[axisIndex] ?? 0;
+    reportUserChange({ axis: axis_labels[axisIndex], from, to: value });
     setLayer((prev) => {
       let layerProps = { ...prev.layerProps };
       // for each channel, update index of this axis

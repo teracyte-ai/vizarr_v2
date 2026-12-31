@@ -8,6 +8,7 @@ import { type PrimitiveAtom, Provider, atom, useAtomValue, useSetAtom } from "jo
 import React from "react";
 import { getSourceDataError, getSourceDataWarnings, sourceDataValid, writeUserErrorMessage } from "../error";
 import { ViewStateContext, useViewState } from "../hooks";
+import type { ImageRequest, LoadInfo } from "../image-request";
 import { loadSources } from "../io";
 import type { OmeColor } from "../layers/label-layer";
 import type { Logger } from "../logger";
@@ -19,6 +20,7 @@ import {
   type ViewState,
   type ViewportSize,
   addSourceWarningAtom,
+  axisListenerAtom,
   beginLoadAtom,
   currentImageBoundsAtom,
   currentPixelSourceAtom,
@@ -27,10 +29,16 @@ import {
   decodeNavigationStep,
   encodeNavigationStep,
   endLoadAtom,
+  failLoadAtom,
   interactionModeAtom,
   isLoadingAtom,
+  keepShownAtom,
+  loadInfoAtom,
+  loadRetryAtom,
   panelInsetAtom,
+  prepareImageAtom,
   redirectObjAtom,
+  selectPlaneAtom,
   setLabelColorsAtom,
   setTSliceAtom,
   setZSliceAtom,
@@ -40,6 +48,7 @@ import {
   sourceErrorAtom,
   sourceInfoAtom,
   sourceWarningAtom,
+  startLoadAtom,
   toolbarBottomAtom,
   viewStateAtom,
   viewportAtom,
@@ -94,6 +103,19 @@ export interface ViewerInfo {
    * as a plugin's card, should start here.
    */
   toolbarBottom: number;
+  /** What happened to the last load, or null before the first. */
+  load: LoadInfo | null;
+  /**
+   * Says how to open `url` when the host next sets it as the source, for what should carry
+   * over from the image on screen. If `url` is on screen already, it applies at once.
+   * Without a call, an image opens as its file describes it.
+   */
+  prepareImage: (url: string, request: ImageRequest) => void;
+  /**
+   * `setTSlice` or `setZSlice` for the user's own choice, such as picking a saved region. It
+   * counts as their change, as moving the slider does.
+   */
+  selectPlane: (axis: "t" | "z", value: number) => void;
 }
 
 export interface VizarrViewerProps {
@@ -113,6 +135,11 @@ export interface VizarrViewerProps {
   /** Callback to execute side effects when view state changes */
   onViewStateChange?: (viewState: ViewState) => void;
   onViewerStateChange?: (info: ViewerInfo) => void;
+  /**
+   * The user moving to another timepoint or z plane, by slider, number input or keyboard.
+   * Not called when a source loads, or for `setTSlice`, `setZSlice` and `prepareImage`.
+   */
+  onUserAxisChange?: (axis: "t" | "z", value: number) => void;
   /** Label colours per source, indexed in parallel with `sources`. */
   labelColours?: ReadonlyArray<ReadonlyArray<OmeColor>>;
   additionalLayers?: Layer[];
@@ -173,6 +200,7 @@ function ViewerBridge({
   trail,
   onViewStateChange,
   onViewerStateChange,
+  onUserAxisChange,
   additionalLayers = [],
   pluginCursor,
   onPluginClick,
@@ -190,6 +218,7 @@ function ViewerBridge({
   trail: string[];
   onViewStateChange?: (viewState: ViewState) => void;
   onViewerStateChange?: (info: ViewerInfo) => void;
+  onUserAxisChange?: (axis: "t" | "z", value: number) => void;
   additionalLayers?: Layer[];
   pluginCursor?: string;
   onPluginClick?: (coordinate: [number, number]) => boolean;
@@ -217,6 +246,20 @@ function ViewerBridge({
   const panelInset = useAtomValue(panelInsetAtom);
   const toolbarBottom = useAtomValue(toolbarBottomAtom);
   const sourceInfo = useAtomValue(sourceInfoAtom);
+  const load = useAtomValue(loadInfoAtom);
+  const pick = useSetAtom(selectPlaneAtom);
+  const selectPlane = React.useCallback((axis: "t" | "z", value: number) => pick({ axis, value }), [pick]);
+  const prepare = useSetAtom(prepareImageAtom);
+  const prepareImage = React.useCallback((url: string, request: ImageRequest) => prepare({ url, request }), [prepare]);
+  // Set once and read through a ref, so a host passing a new callback each render costs nothing.
+  const onUserAxisChangeRef = React.useRef(onUserAxisChange);
+  React.useLayoutEffect(() => {
+    onUserAxisChangeRef.current = onUserAxisChange;
+  }, [onUserAxisChange]);
+  const setAxisListener = useSetAtom(axisListenerAtom);
+  React.useEffect(() => {
+    setAxisListener({ onChange: (axis, value) => onUserAxisChangeRef.current?.(axis, value) });
+  }, [setAxisListener]);
   // Reported from what is loaded rather than from the props, so a host following along
   // -- the ROI plugin looks up its tables by this -- sees the well, not the plate it
   // was reached from.
@@ -260,6 +303,9 @@ function ViewerBridge({
       pixelSource,
       panelInset,
       toolbarBottom,
+      load,
+      prepareImage,
+      selectPlane,
     });
   }, [
     sourceUrls,
@@ -278,6 +324,9 @@ function ViewerBridge({
     pixelSource,
     panelInset,
     toolbarBottom,
+    load,
+    prepareImage,
+    selectPlane,
     onViewerStateChange,
   ]);
 
@@ -323,6 +372,7 @@ function VizarrViewerComponent({
   viewState: initialViewState,
   onViewStateChange,
   onViewerStateChange,
+  onUserAxisChange,
   labelColours,
   additionalLayers,
   pluginCursor,
@@ -349,7 +399,10 @@ function VizarrViewerComponent({
   const setViewStateAtom = useSetAtom(viewStateAtom);
   const sourceError = useAtomValue(sourceErrorAtom);
   const redirectObj = useAtomValue(redirectObjAtom);
-  const setSourceError = useSetAtom(sourceErrorAtom);
+  const startLoad = useSetAtom(startLoadAtom);
+  const failLoad = useSetAtom(failLoadAtom);
+  const keepShown = useSetAtom(keepShownAtom);
+  const loadRetry = useAtomValue(loadRetryAtom);
   const sourceWarning = useAtomValue(sourceWarningAtom);
   const sourceInfo = useAtomValue(sourceInfoAtom);
   const setLabelColors = useSetAtom(setLabelColorsAtom);
@@ -402,10 +455,15 @@ function VizarrViewerComponent({
     );
   }, [sourceInfo]);
 
+  // loadRetry is not read. It runs this again for a source that failed and was asked for again.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: see above
   React.useEffect(() => {
     // The viewer navigates itself when a plate is drilled into, so a host syncing its
     // own state to follow would otherwise ask for a reload of what is already shown.
     if (shownSourcesRef.current.join("\u0000") === stableSources.join("\u0000")) {
+      if (stableSources.length > 0) {
+        keepShown(stableSources[0]);
+      }
       return;
     }
     if (stableSources.length === 0) {
@@ -414,6 +472,9 @@ function VizarrViewerComponent({
     }
     let cancelled = false;
     log.debug("Loading sources", { sources: stableSources, labels: stableLabels });
+    // A load is named by its first url, which is all a host that swaps one image needs.
+    const url = stableSources[0];
+    startLoad(url);
     beginLoad();
     loadSources(stableSources, stableLabels)
       .then((results) => {
@@ -423,7 +484,7 @@ function VizarrViewerComponent({
         if (!sourceDataValid(results)) {
           const error = getSourceDataError(results);
           log.error("Failed to load any source", error);
-          setSourceError(writeUserErrorMessage(error));
+          failLoad({ url, error: writeUserErrorMessage(error) });
           return;
         }
         // One source url can yield several images (a v0.6 scene), so results are flattened.
@@ -458,7 +519,7 @@ function VizarrViewerComponent({
         }
         const error = err instanceof Error ? err : Error(String(err));
         log.error("Failed to load sources", error);
-        setSourceError(writeUserErrorMessage(error));
+        failLoad({ url, error: writeUserErrorMessage(error) });
       })
       // Runs even when the effect was cancelled, so a source list that changes mid-load
       // cannot leave the count raised and the indicator stuck on.
@@ -466,7 +527,19 @@ function VizarrViewerComponent({
     return () => {
       cancelled = true;
     };
-  }, [stableSources, stableLabels, stableTrail, showSources, setSourceError, addSourceWarning, beginLoad, endLoad]);
+  }, [
+    stableSources,
+    stableLabels,
+    stableTrail,
+    loadRetry,
+    showSources,
+    startLoad,
+    failLoad,
+    keepShown,
+    addSourceWarning,
+    beginLoad,
+    endLoad,
+  ]);
 
   // Recolouring is applied to the loaded layer state, so it must also run once the
   // sources themselves arrive (colours can be selected before the image has loaded).
@@ -487,6 +560,7 @@ function VizarrViewerComponent({
             trail={stableTrail}
             onViewStateChange={onViewStateChange}
             onViewerStateChange={onViewerStateChange}
+            onUserAxisChange={onUserAxisChange}
             additionalLayers={additionalLayers}
             pluginCursor={pluginCursor}
             onPluginClick={onPluginClick}

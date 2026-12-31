@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { createMoveDetector } from "../src/navigation";
+import { createMoveDetector, isLateReport } from "../src/navigation";
 
 const plate = "https://example.com/plate.zarr";
 const well = `${plate}/A/1`;
@@ -24,4 +24,18 @@ test("The same image reached by another trail is a move", () => {
   const hasMoved = createMoveDetector();
   expect(hasMoved(well, [])).toBe(true);
   expect(hasMoved(well, [plate])).toBe(true);
+});
+
+test("After a host's request, a late report of an earlier image is not followed", () => {
+  const asked = `${plate}/asked`;
+  expect(isLateReport(asked, plate, [])).toBe(true);
+  expect(isLateReport(asked, asked, [])).toBe(false);
+});
+
+test("Drilling down from the image a host asked for is followed", () => {
+  expect(isLateReport(plate, well, [plate])).toBe(false);
+});
+
+test("Without a host's request every report is followed", () => {
+  expect(isLateReport(null, plate, [])).toBe(false);
 });

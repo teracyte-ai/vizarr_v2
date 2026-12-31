@@ -9,8 +9,9 @@ import debounce from "just-debounce-it";
 import * as React from "react";
 
 import "@biongff/anndata-zarr/dist/anndata-zarr.css";
+import { useHostBridge } from "./bridge/useHostBridge";
 import { MeasurePanel, PixelReadout, useHoverReadout, useLineTool, usePixelSize } from "./measure";
-import { createMoveDetector } from "./navigation";
+import { createMoveDetector, isLateReport } from "./navigation";
 import { TimelapsePanel, useBoxTool } from "./timelapse";
 
 const log = createLogger("vizarr:app");
@@ -32,6 +33,14 @@ function parseViewStateFromUrl(): ViewState | undefined {
   return undefined;
 }
 
+interface Tables {
+  urls: string[];
+  /** Keyed by position rather than a fixed-length array, so the number of sources can change. */
+  colors: Record<number, labelColor[]>;
+}
+
+const isSameList = (a: readonly string[], b: readonly string[]): boolean => a.join("\u0000") === b.join("\u0000");
+
 export default function App() {
   React.useEffect(() => {
     const url = new URL(window.location.href);
@@ -46,12 +55,12 @@ export default function App() {
   const {
     sources: initialSources,
     trail: initialTrail,
-    labels,
+    labels: initialLabels,
     viewState,
     enableRoi,
     enableMeasure,
     enableTimelapse,
-    tableURLs,
+    tableURLs: initialTableURLs,
   } = React.useMemo(() => {
     const { searchParams } = new URL(window.location.href);
     return {
@@ -74,19 +83,38 @@ export default function App() {
   const [sources, setSources] = React.useState(initialSources);
   const [trail, setTrail] = React.useState(initialTrail);
 
+  // The label images and tables that came with the sources, by position. The colors a table gives
+  // are held with it, so that they go when it does.
+  const [labels, setLabels] = React.useState(initialLabels);
+  const [tables, setTables] = React.useState<Tables>({ urls: initialTableURLs, colors: {} });
+
+  // The image a host last asked for, while that request is the last thing that moved the app.
+  const askedByHost = React.useRef<string | null>(null);
+
   // Record a drill-down in the URL so the view can be shared and stepped back through.
   // pushState rather than replaceState: a well is somewhere you navigated to, and Back
-  // should return to the plate.
+  // should return to the plate. A host's swap replaces the entry instead, as in a frame a new
+  // one would add to the Back history of the page around it.
   const handleSourceChange = React.useCallback(
-    (url: string, nextTrail: string[]) => {
+    (url: string, nextTrail: string[], entry: "push" | "replace" = "push") => {
       // Compared out here rather than inside a state updater: an updater can be invoked
       // more than once for one change, and this one writes history.
       const sameSource = sources.length === 1 && sources[0] === url;
       const sameTrail = trail.join("\u0000") === nextTrail.join("\u0000");
-      if (sameSource && sameTrail) {
+      // A replace is written even when nothing seems to change: this closure may not have seen
+      // the swap just before it.
+      if (entry === "push" && sameSource && sameTrail) {
         return;
       }
+      askedByHost.current = entry === "replace" ? url : null;
       const next = new URL(window.location.href);
+      if (entry === "replace" && !isSameList(next.searchParams.getAll("source"), [url])) {
+        // They describe the image being left, and would be drawn over the next one.
+        next.searchParams.delete("label");
+        next.searchParams.delete("anndata");
+        setLabels([]);
+        setTables({ urls: [], colors: {} });
+      }
       next.searchParams.delete("source");
       next.searchParams.append("source", url);
       // The trail travels with the source: together they say where you are and how you
@@ -95,9 +123,12 @@ export default function App() {
       for (const step of nextTrail) {
         next.searchParams.append("from", step);
       }
-      // The view belongs to the image being left; the next one fits itself.
-      next.searchParams.delete("viewState");
-      window.history.pushState(window.history.state, "", next.href);
+      // The view belongs to the image being left; the next one fits itself. A host's swap may
+      // keep the view, and writes the new one here when it does not.
+      if (entry === "push") {
+        next.searchParams.delete("viewState");
+      }
+      window.history[entry === "push" ? "pushState" : "replaceState"](window.history.state, "", next.href);
       setSources([url]);
       setTrail(nextTrail);
     },
@@ -111,20 +142,22 @@ export default function App() {
       const { searchParams } = new URL(window.location.href);
       const nextSources = searchParams.getAll("source");
       const nextTrail = searchParams.getAll("from");
+      const nextLabels = searchParams.getAll("label");
+      const nextTables = searchParams.getAll("anndata");
+      askedByHost.current = null;
       setSources((current) => (current.join("\u0000") === nextSources.join("\u0000") ? current : nextSources));
       setTrail((current) => (current.join("\u0000") === nextTrail.join("\u0000") ? current : nextTrail));
+      // Changed only by going back or forward past a host's swap.
+      setLabels((current) => (isSameList(current, nextLabels) ? current : nextLabels));
+      setTables((current) => (isSameList(current.urls, nextTables) ? current : { urls: nextTables, colors: {} }));
     };
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
   }, []);
 
-  // Keyed by source index rather than a fixed-length array, so it stays correct if the
-  // number of sources in the URL changes.
-  const [colorsBySource, setColorsBySource] = React.useState<Record<number, labelColor[]>>({});
-
   const labelColours = React.useMemo(
-    () => sources.map((_source, i) => colorsBySource[i] ?? EMPTY_COLORS),
-    [sources, colorsBySource],
+    () => sources.map((_source, i) => tables.colors[i] ?? EMPTY_COLORS),
+    [sources, tables.colors],
   );
 
   // Debounced viewState change handler
@@ -145,23 +178,36 @@ export default function App() {
   );
 
   const selectCallback = React.useCallback((colorData: labelColor[], i: number) => {
-    setColorsBySource((prev) => (prev[i] === colorData ? prev : { ...prev, [i]: colorData }));
+    setTables((prev) =>
+      prev.colors[i] === colorData ? prev : { ...prev, colors: { ...prev.colors, [i]: colorData } },
+    );
   }, []);
 
   const anndataControllers = React.useMemo(() => {
     return sources.map((_s, i) => {
-      if (!tableURLs?.[i]) return null;
+      if (!tables.urls[i]) return null;
       return (
         <AnndataController
-          key={tableURLs[i]}
-          adata={tableURLs[i]}
+          key={tables.urls[i]}
+          adata={tables.urls[i]}
           callback={(colorData: labelColor[]) => selectCallback(colorData, i)}
         />
       );
     });
-  }, [tableURLs, sources, selectCallback]);
+  }, [tables.urls, sources, selectCallback]);
 
   const [viewerInfo, setViewerInfo] = React.useState<ViewerInfo | null>(null);
+  // The panels move to a plane when the user picks a line or an ROI from their list, which a
+  // host follows as it does the slider.
+  const panelViewerInfo = React.useMemo(
+    () =>
+      viewerInfo && {
+        ...viewerInfo,
+        setTSlice: (t: number) => viewerInfo.selectPlane("t", t),
+        setZSlice: (z: number) => viewerInfo.selectPlane("z", z),
+      },
+    [viewerInfo],
+  );
 
   // The viewer navigates itself when a plate is drilled into; this is how the app hears
   // about it. Only meaningful for a single source, which is what a drill-down produces.
@@ -175,6 +221,9 @@ export default function App() {
     if (!navigatedTo || !hasMoved(navigatedTo, navigatedTrail ?? [])) {
       return;
     }
+    if (isLateReport(askedByHost.current, navigatedTo, navigatedTrail ?? [])) {
+      return;
+    }
     if (sources.length <= 1) {
       handleSourceChange(navigatedTo, navigatedTrail ?? []);
     }
@@ -184,6 +233,22 @@ export default function App() {
   const [roiDrawState, setRoiDrawState] = React.useState<RoiDrawState>(null);
   const [savedRois, setSavedRois] = React.useState<SavedRoi[]>([]);
   const [pendingRoi, setPendingRoi] = React.useState<PendingRoi | null>(null);
+
+  // ---- Host bridge ----
+  // Lets an embedding page swap the image in place and follow the timepoint.
+  const showForHost = React.useCallback(
+    (url: string) => {
+      // ROIs belong to the image they were drawn on, which a host swaps without the user asking.
+      if (sources.length !== 1 || sources[0] !== url) {
+        setRoiDrawState(null);
+        setSavedRois([]);
+        setPendingRoi(null);
+      }
+      handleSourceChange(url, [], "replace");
+    },
+    [sources, handleSourceChange],
+  );
+  const onUserAxisChange = useHostBridge({ viewerInfo, sources, show: showForHost });
 
   // ---- ROI deck.gl integration (layers, click, hover) ----
   // The viewer's toolbar owns the ROI tool; the panel and pointer handling follow it.
@@ -222,7 +287,7 @@ export default function App() {
         <CssBaseline />
         <AnndataProvider>
           <div className="container-right">
-            {selecting && viewerInfo && (
+            {selecting && panelViewerInfo && (
               <RoiSelector
                 roiDrawState={roiDrawState}
                 setRoiDrawState={setRoiDrawState}
@@ -230,7 +295,7 @@ export default function App() {
                 setSavedRois={setSavedRois}
                 pendingRoi={pendingRoi}
                 setPendingRoi={setPendingRoi}
-                viewerInfo={viewerInfo}
+                viewerInfo={panelViewerInfo}
               />
             )}
             {anndataControllers}
@@ -244,6 +309,7 @@ export default function App() {
             viewState={viewState}
             onViewerStateChange={setViewerInfo}
             onViewStateChange={handleViewStateChange}
+            onUserAxisChange={onUserAxisChange}
             additionalLayers={additionalLayers}
             pluginCursor={selecting ? cursor : measuring || timelapsing ? "crosshair" : undefined}
             // Only intercept pointer events while the select tool is active, so panning
@@ -258,7 +324,7 @@ export default function App() {
             enableMeasureTool={enableMeasure}
             enableTimelapseTool={enableTimelapse}
           />
-          {measuring && viewerInfo?.pixelSource && <MeasurePanel tool={lineTool} viewerInfo={viewerInfo} />}
+          {measuring && panelViewerInfo?.pixelSource && <MeasurePanel tool={lineTool} viewerInfo={panelViewerInfo} />}
           {timelapsing && viewerInfo?.pixelSource && <TimelapsePanel tool={boxTool} viewerInfo={viewerInfo} />}
           {readout && viewerInfo?.pixelSource && (
             <PixelReadout
